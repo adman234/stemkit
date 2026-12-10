@@ -26,7 +26,7 @@ FROM python:3.11-slim-bookworm
 ARG GPU=cuda
 # torchaudio is installed at the same version as torch
 # renovate: datasource=pypi depName=torch
-ARG TORCH_VERSION=2.8.0
+ARG TORCH_VERSION=2.13.0
 # overrides the index GPU picks
 ARG TORCH_INDEX_URL=""
 
