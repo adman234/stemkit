@@ -18,15 +18,15 @@ RUN npm run web:build
 # ---- runtime ----
 FROM python:3.11-slim-bookworm
 
-# GPU=cuda (the default): torch 2.8 with CUDA 12.8 runs on RTX 50 series
+# GPU=cuda (the default): torch 2.11 with CUDA 12.8 runs on RTX 50 series
 # (Blackwell) cards and older ones alike, and needs NVIDIA driver 570 or newer
 # on the host.
-# GPU=rocm: torch 2.8 with ROCm 6.4 for AMD cards on a Linux host, RDNA4
+# GPU=rocm: torch 2.11 with ROCm 7.1 for AMD cards on a Linux host, RDNA4
 # (RX 9070) included. Experimental, as it is upstream
 ARG GPU=cuda
 # torchaudio is installed at the same version as torch
 # renovate: datasource=pypi depName=torch
-ARG TORCH_VERSION=2.8.0
+ARG TORCH_VERSION=2.11.0
 # overrides the index GPU picks
 ARG TORCH_INDEX_URL=""
 
@@ -41,7 +41,7 @@ RUN apt-get update \
 
 RUN case "$GPU" in \
       cuda) index="${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu128}" ;; \
-      rocm) index="${TORCH_INDEX_URL:-https://download.pytorch.org/whl/rocm6.4}" ;; \
+      rocm) index="${TORCH_INDEX_URL:-https://download.pytorch.org/whl/rocm7.1}" ;; \
       *) echo "GPU must be cuda or rocm, not $GPU" >&2; exit 1 ;; \
     esac \
  && python -m venv /opt/venv \

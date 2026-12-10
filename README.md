@@ -83,7 +83,7 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-stemkit.xml https://raw
 ### AMD GPUs (experimental)
 
 AMD cards need the ROCm image and the GPU device nodes instead of `--gpus all`. This
-follows upstream's AMD support: Linux hosts only, torch 2.8 with ROCm 6.4, so RDNA4
+follows upstream's AMD support: Linux hosts only, torch 2.11 with ROCm 7.1, so RDNA4
 (RX 9070) works. RDNA2 and RDNA3 cards that the ROCm wheels do not cover directly get
 `HSA_OVERRIDE_GFX_VERSION` set automatically; set it yourself to override that.
 
