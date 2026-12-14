@@ -44,7 +44,7 @@ export function Sidebar({
       <aside
         className={`drawer ${
           open ? 'drawer-open' : ''
-        } w-[264px] shrink-0 h-full flex flex-col border-r border-white/[0.07] bg-[#12111a] md:bg-black/20`}
+        } w-[min(300px,85vw)] md:w-[264px] shrink-0 h-full flex flex-col border-r border-white/[0.07] bg-[#12111a] md:bg-black/20`}
       >
       <div className="drag-region h-14 shrink-0 flex items-center gap-2.5 pl-[80px] pr-4">
         <LogoMark />
@@ -52,14 +52,14 @@ export function Sidebar({
         <button
           onClick={onOpenSettings}
           title="Settings"
-          className="no-drag ml-auto w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition-colors"
+          className="tap no-drag ml-auto w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition-colors"
         >
           <GearIcon className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={onClose}
           title="Close"
-          className="no-drag md:hidden w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white/50 flex items-center justify-center"
+          className="tap no-drag md:hidden w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white/50 flex items-center justify-center"
         >
           <XIcon className="w-3.5 h-3.5" />
         </button>
@@ -74,7 +74,7 @@ export function Sidebar({
             <button
               onClick={onClearAll}
               title="Remove every song and its stems"
-              className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/40 hover:text-rose-300 flex items-center justify-center transition-colors"
+              className="tap no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/40 hover:text-rose-300 flex items-center justify-center transition-colors"
             >
               <TrashIcon className="w-3.5 h-3.5" />
             </button>
@@ -82,7 +82,7 @@ export function Sidebar({
           <button
             onClick={onAdd}
             title="Add song"
-            className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition-colors"
+            className="tap no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition-colors"
           >
             <PlusIcon className="w-3.5 h-3.5" />
           </button>

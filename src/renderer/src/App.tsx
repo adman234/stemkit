@@ -448,18 +448,27 @@ export default function App(): React.ReactElement {
   return (
     <div className="h-full flex flex-col md:flex-row">
       {/* a phone has no room for the library beside the player */}
-      <div className="md:hidden h-12 shrink-0 flex items-center gap-2 px-3 border-b border-white/[0.07]">
+      {/* a phone has one bar: the library button and, with a song open, its
+          title, which the player itself then leaves out */}
+      <div className="md:hidden h-14 shrink-0 flex items-center gap-2.5 px-2 border-b border-white/[0.07]">
         <button
           onClick={() => setNavOpen(true)}
           title="Library"
-          className="no-drag w-8 h-8 rounded-lg bg-white/5 text-white/70 flex items-center justify-center"
+          aria-label="Library"
+          className="no-drag w-11 h-11 shrink-0 rounded-xl bg-white/5 text-white/70 flex items-center justify-center"
         >
-          <svg viewBox="0 0 24 24" className="w-4 h-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <svg viewBox="0 0 24 24" className="w-5 h-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
         </button>
-        <LogoMark className="w-6 h-6" />
-        <span className="font-semibold tracking-tight text-[14px]">StemKit</span>
+        {activeSong && !selectedIsBusy ? (
+          <span className="min-w-0 flex-1 text-[14px] font-semibold leading-tight line-clamp-2">{activeSong.title}</span>
+        ) : (
+          <>
+            <LogoMark className="w-6 h-6" />
+            <span className="font-semibold tracking-tight text-[14px]">StemKit</span>
+          </>
+        )}
       </div>
       <Sidebar
         open={navOpen}

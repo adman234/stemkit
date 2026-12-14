@@ -16,7 +16,8 @@ import { Transport, type PresetId } from './Transport'
 import { useWakeLock } from '../lib/wakeLock'
 import { useMediaQuery } from '../lib/media'
 import { isAudible, toggleAudible as flipAudible } from '../lib/mix'
-import { DownloadIcon, GuitarIcon, MicIcon } from './Icons'
+import { DownloadIcon, ExternalIcon, GuitarIcon, MicIcon, MoreIcon } from './Icons'
+import { Sheet } from './Sheet'
 import { tuningsFor } from '../lib/tab'
 import {
   DEFAULT_NOTE_MODEL,
@@ -39,7 +40,19 @@ type BufferCacheMap = BufferMap
 
 // the buttons under the song's details
 const ACTION =
-  'no-drag glass rounded-xl px-4 py-2.5 text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-2'
+  'tap no-drag glass rounded-xl px-4 py-2.5 text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-2'
+
+// a row in the phone's song menu
+const MENU_ITEM =
+  'no-drag w-full min-h-12 px-3 rounded-xl flex items-center gap-3 text-left text-[14px] font-medium text-white/80 hover:bg-white/[0.06] active:bg-white/10 disabled:opacity-40 transition-colors'
+
+// where the lyrics came from and how closely they follow the singing, for the
+// small badge in the lyrics header
+function lyricsSourceLabel(data: LyricsData): string {
+  const source = data.source === 'lrclib' ? 'LRCLIB' : data.source
+  const timing = data.aligned ? 'word-timed' : data.synced ? 'line-timed' : 'untimed'
+  return source ? `${source} · ${timing}` : timing
+}
 
 // which note model the roll shows and transcribes with, kept across songs
 const NOTE_MODEL_KEY = 'stemkit.notes.model'
@@ -225,6 +238,9 @@ export function Player({ song, settings }: Props): React.ReactElement {
   const [mutes, setMutes] = useState<Set<StemId>>(new Set())
   const [solos, setSolos] = useState<Set<StemId>>(new Set())
   const [master, setMaster] = useState(0.9)
+  // the speaker button silences everything without losing the level it had
+  const [masterMuted, setMasterMuted] = useState(false)
+  const lastMaster = useRef(0.9)
   const [songKey, setSongKey] = useState<SongKey | undefined>(song.key)
   const songIdRef = useRef(song.videoId)
   songIdRef.current = song.videoId
@@ -232,6 +248,9 @@ export function Player({ song, settings }: Props): React.ReactElement {
   const [pitchError, setPitchError] = useState<string | null>(null)
   const [preset, setPreset] = useState<PresetId | 'custom'>('all')
   const [exportOpen, setExportOpen] = useState(false)
+  // the phone's song menu: export, video, YouTube and the rest
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
   // the dialog closes on success, so the result is reported here
   const [exportNotice, setExportNotice] = useState<{ text: string; path: string } | null>(null)
 
@@ -248,6 +267,8 @@ export function Player({ song, settings }: Props): React.ReactElement {
     if (!landscapePhone) setStageOff(false)
   }, [landscapePhone])
   const stage = landscapePhone && !stageOff
+  // below the md breakpoint the transport docks to the bottom of the screen
+  const narrow = useMediaQuery('(max-width: 767px)')
 
   // local files have no video: the cover slot shows a placeholder instead
   const isLocal = song.source === 'local'
@@ -575,8 +596,28 @@ export function Player({ song, settings }: Props): React.ReactElement {
   }, [song.videoId])
 
   useEffect(() => {
-    engine.applyMix(vols, mutes, solos, master, pans)
-  }, [vols, mutes, solos, master, pans])
+    engine.applyMix(vols, mutes, solos, masterMuted ? 0 : master, pans)
+  }, [vols, mutes, solos, master, masterMuted, pans])
+
+  // moving the slider sets the level and always unmutes
+  const changeMaster = (v: number): void => {
+    setMaster(v)
+    if (v > 0) {
+      lastMaster.current = v
+      setMasterMuted(false)
+    }
+  }
+
+  // one tap mutes, the next gives back the level from before; a slider
+  // dragged all the way down counts as muted and comes back to its last level
+  const toggleMasterMute = (): void => {
+    if (masterMuted) setMasterMuted(false)
+    else if (master === 0) setMaster(lastMaster.current > 0 ? lastMaster.current : 0.9)
+    else {
+      lastMaster.current = master
+      setMasterMuted(true)
+    }
+  }
 
   const changePan = (id: StemId, value: number): void => {
     const next = { ...pansRef.current, [id]: value }
@@ -836,6 +877,38 @@ export function Player({ song, settings }: Props): React.ReactElement {
   const originalKey = songKey?.override ?? songKey?.detected ?? null
   const shownKey = originalKey ? transposeKey(originalKey, semitones) : null
 
+  const reloadStems = (): void => {
+    bufferCache.delete(song.videoId)
+    setDecodeError(null)
+    setReloads((n) => n + 1)
+  }
+
+  const detectChords = (): void => {
+    setChordsError(null)
+    setChordsBusy(true)
+    void window.stemkit.detectChords?.(song.videoId)
+  }
+
+  const fetchVideo = (): void => {
+    setVideoError(null)
+    setVideoPct(0)
+    void window.stemkit.fetchVideo?.(song.videoId)
+  }
+
+  const openLyricsSearch = (): void =>
+    setLyricsForm({ artist: song.artist ?? '', track: song.track ?? song.title })
+
+  const canExport = !decoding && !decodeError && stemMeta.length > 0
+  const transcribeBusy = noteStems.length > 0 && notesBusy.has(`${noteStems[0]}:${noteModel}`)
+  const transcribeLabel =
+    noteStems.length === 0
+      ? ''
+      : transcribeBusy
+        ? `Transcribing the ${noteStems[0]}…`
+        : tuningsFor(noteStems[0]).length
+          ? `Transcribe ${noteStems[0] === 'other' ? 'the other stem' : `the ${noteStems[0]}`} to tab`
+          : `Transcribe the ${noteStems[0]} to notes`
+
   return (
     <>
     {stage && (
@@ -859,22 +932,35 @@ export function Player({ song, settings }: Props): React.ReactElement {
     )}
     {/* kept mounted behind the stage view: the video host lives in it */}
     <div className={`h-full flex flex-col ${stage ? 'hidden' : ''}`}>
-      <header className="drag-region h-12 md:h-14 shrink-0 flex items-center justify-between gap-3 px-4 md:px-6">
+      {/* a phone shows the title in the app bar above, so this header is for
+          wider screens and for a phone held sideways out of the stage view */}
+      <header
+        className={`drag-region h-12 md:h-14 shrink-0 items-center justify-between gap-3 px-4 md:px-6 ${
+          landscapePhone ? 'flex' : 'hidden md:flex'
+        }`}
+      >
         <h2 className="text-sm font-semibold truncate">{song.title}</h2>
         {landscapePhone && stageOff && (
           <button
             onClick={() => setStageOff(false)}
-            className="no-drag shrink-0 text-[12px] font-semibold text-violet-300 hover:text-violet-200 transition-colors"
+            className="tap no-drag shrink-0 px-2 text-[12px] font-semibold text-violet-300 hover:text-violet-200 transition-colors"
           >
             Stage view
           </button>
         )}
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 md:px-6 pb-4 md:pb-6">
-        <div className="w-full">
+      {/* overflow-x-hidden: the glow behind the video is wider than the page */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 md:px-6 pt-3 md:pt-0 md:pb-6">
+        <div className="w-full flex flex-col">
           <div className="flex flex-col md:flex-row md:items-start gap-3 md:gap-4">
-            <div className="relative w-full md:w-auto md:h-[220px] 2xl:h-[300px] aspect-video shrink-0">
+            {/* a cover image on its own is not worth a third of a phone's
+                screen: there it shrinks into the song card instead */}
+            <div
+              className={`relative w-full md:w-auto md:h-[220px] 2xl:h-[300px] aspect-video shrink-0 ${
+                thumbnailOnly ? 'hidden md:block' : ''
+              }`}
+            >
               <div className="absolute -inset-4 bg-violet-500/10 blur-3xl rounded-full pointer-events-none" />
               <div className="absolute inset-0 rounded-xl overflow-hidden ring-1 ring-white/10 bg-black shadow-2xl shadow-black/60">
                 <div ref={containerRef} className="absolute inset-0 [&_iframe]:w-full [&_iframe]:h-full" />
@@ -900,47 +986,59 @@ export function Player({ song, settings }: Props): React.ReactElement {
               </div>
             </div>
 
-            <aside className="flex-1 min-w-0 self-stretch md:min-h-[220px] 2xl:min-h-[300px] glass rounded-2xl px-4 md:px-6 py-4 md:py-5 rise-in flex flex-col justify-between gap-3">
-              <div className="flex items-center gap-4">
+            <aside className="flex-1 min-w-0 self-stretch md:min-h-[220px] 2xl:min-h-[300px] glass rounded-2xl px-3.5 md:px-6 py-3 md:py-5 rise-in flex flex-col justify-between gap-3">
+              <div className="flex items-center gap-3 md:gap-4">
                 <SongThumb
                   videoId={song.videoId}
-                  className="hidden sm:flex w-24 lg:w-32 h-[54px] lg:h-[72px] rounded-lg object-cover bg-white/5 shrink-0"
+                  className={`${
+                    thumbnailOnly ? 'flex' : 'hidden sm:flex'
+                  } w-[72px] h-[40px] sm:w-24 lg:w-32 sm:h-[54px] lg:h-[72px] rounded-lg object-cover bg-white/5 shrink-0`}
                   iconClassName="w-7 h-7 text-white/25"
                 />
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-base md:text-xl font-semibold leading-snug truncate">{song.title}</h3>
-                  <p className="text-xs text-white/45 mt-1.5 font-mono truncate">
-                    {fmtTime(song.duration)} · added {addedLabel}
-                    {song.took ? ` · split in ${fmtTime(song.took)}` : ''}
+                  <h3 className="hidden md:block text-xl font-semibold leading-snug truncate">{song.title}</h3>
+                  <p className="text-[11.5px] md:text-xs text-white/45 md:mt-1.5 font-mono leading-relaxed md:truncate">
+                    {fmtTime(song.duration)}
+                    <span className="hidden md:inline">
+                      {' '}· added {addedLabel}
+                      {song.took ? ` · split in ${fmtTime(song.took)}` : ''}
+                    </span>
                     {song.options ? ` · ${splitLabel(song.options)}` : ''}
                     {shownKey ? ` · ${shownKey}` : ''}
                   </p>
-                  {loaded?.note && <p className="text-[11px] text-white/45 mt-1">{loaded.note}</p>}
+                  {loaded?.note && <p className="text-[11px] text-white/45 mt-1 break-words">{loaded.note}</p>}
                 </div>
-                <span className="shrink-0 text-xs px-3 py-1.5 rounded-full bg-white/5 text-white/50 font-medium">
+                <span className="hidden md:inline shrink-0 text-xs px-3 py-1.5 rounded-full bg-white/5 text-white/50 font-medium">
                   {decoding && loaded
                     ? `loading ${loaded.done} of ${loaded.total}`
                     : `${stemMeta.length || song.stems?.length || 0} stems`}
                 </span>
+                <button
+                  onClick={() => setMenuOpen(true)}
+                  aria-label="Song actions"
+                  aria-haspopup="dialog"
+                  className="md:hidden no-drag shrink-0 w-11 h-11 -mr-1 rounded-full bg-white/[0.06] text-white/70 hover:text-white flex items-center justify-center transition-colors"
+                >
+                  <MoreIcon className="w-5 h-5" />
+                </button>
               </div>
+              {decoding && loaded && (
+                <p className="md:hidden text-[11px] text-white/45 font-mono -mt-1">
+                  loading {loaded.done} of {loaded.total} stems
+                </p>
+              )}
 
               {decodeError && (
                 <div className="rounded-xl bg-rose-500/10 border border-rose-400/20 px-3 py-2 text-xs text-rose-200 break-words">
                   {decodeError}
-                  <button
-                    onClick={() => {
-                      bufferCache.delete(song.videoId)
-                      setDecodeError(null)
-                      setReloads((n) => n + 1)
-                    }}
-                    className="no-drag ml-2 underline hover:text-white"
-                  >
+                  <button onClick={reloadStems} className="tap no-drag ml-2 underline hover:text-white">
                     Try again
                   </button>
                 </div>
               )}
 
-              <div className="flex items-center gap-x-6 gap-y-2 flex-wrap">
+              {/* the lanes below say the same on a phone */}
+              <div className="hidden md:flex items-center gap-x-6 gap-y-2 flex-wrap">
                 {stemMeta.length <= 6 && stemMeta.map((meta) => (
                   <span key={meta.id} className="flex items-center gap-2 text-[14px] text-white/75">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: meta.color }} />
@@ -949,51 +1047,22 @@ export function Player({ song, settings }: Props): React.ReactElement {
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              {/* steps that add something to the song stay in view; the rest of
+                  the actions sit in the menu on a phone */}
+              <div className="flex flex-wrap items-center gap-2 empty:hidden">
                 {!song.chords && window.stemkit.detectChords && (
-                  <button
-                    onClick={() => {
-                      setChordsError(null)
-                      setChordsBusy(true)
-                      void window.stemkit.detectChords?.(song.videoId)
-                    }}
-                    disabled={chordsBusy}
-                    className={`${ACTION} disabled:opacity-60`}
-                  >
+                  <button onClick={detectChords} disabled={chordsBusy} className={`${ACTION} disabled:opacity-60`}>
                     {chordsBusy ? 'Working out the chords…' : 'Detect key and chords'}
                   </button>
                 )}
                 {offerTranscribe && (
                   <button
                     onClick={() => startTranscribe(noteStems[0])}
-                    disabled={notesBusy.has(`${noteStems[0]}:${noteModel}`)}
+                    disabled={transcribeBusy}
                     className={`${ACTION} disabled:opacity-60`}
                   >
                     <GuitarIcon className="w-4 h-4" />
-                    {notesBusy.has(`${noteStems[0]}:${noteModel}`)
-                      ? `Transcribing the ${noteStems[0]}…`
-                      : tuningsFor(noteStems[0]).length
-                        ? `Transcribe ${noteStems[0] === 'other' ? 'the other stem' : `the ${noteStems[0]}`} to tab`
-                        : `Transcribe the ${noteStems[0]} to notes`}
-                  </button>
-                )}
-                {!song.video && window.stemkit.fetchVideo && (
-                  <button
-                    onClick={() => {
-                      setVideoError(null)
-                      setVideoPct(0)
-                      void window.stemkit.fetchVideo?.(song.videoId)
-                    }}
-                    disabled={videoPct !== null}
-                    title={thumbnailOnly ? 'Download the video to play beside the stems' : 'Download the video for smooth sync'}
-                    className={`${ACTION} disabled:opacity-60`}
-                  >
-                    <DownloadIcon className="w-4 h-4" />
-                    {videoPct !== null ? (
-                      <span className="font-mono">Downloading video… {videoPct}%</span>
-                    ) : (
-                      'Download video'
-                    )}
+                    {transcribeLabel}
                   </button>
                 )}
                 {canLyrics && !lyrics && (
@@ -1007,16 +1076,31 @@ export function Player({ song, settings }: Props): React.ReactElement {
                     {lyricsBusy ? 'Finding lyrics…' : 'Find lyrics'}
                   </button>
                 )}
+                {!song.video && window.stemkit.fetchVideo && (
+                  <button
+                    onClick={fetchVideo}
+                    disabled={videoPct !== null}
+                    title={thumbnailOnly ? 'Download the video to play beside the stems' : 'Download the video for smooth sync'}
+                    className={`${ACTION} disabled:opacity-60 ${videoPct !== null ? '' : 'max-md:hidden'}`}
+                  >
+                    <DownloadIcon className="w-4 h-4" />
+                    {videoPct !== null ? (
+                      <span className="font-mono">Downloading video… {videoPct}%</span>
+                    ) : (
+                      'Download video'
+                    )}
+                  </button>
+                )}
                 <button
                   onClick={() => setExportOpen(true)}
-                  disabled={decoding || !!decodeError || stemMeta.length === 0}
-                  className={`${ACTION} disabled:opacity-40`}
+                  disabled={!canExport}
+                  className={`${ACTION} disabled:opacity-40 max-md:hidden`}
                 >
                   <DownloadIcon className="w-4 h-4" />
                   Export
                 </button>
                 {youtubeUrl && (
-                  <button onClick={() => window.stemkit.openExternal(youtubeUrl)} className={ACTION}>
+                  <button onClick={() => window.stemkit.openExternal(youtubeUrl)} className={`${ACTION} max-md:hidden`}>
                     Open on YouTube
                   </button>
                 )}
@@ -1032,54 +1116,64 @@ export function Player({ song, settings }: Props): React.ReactElement {
             </aside>
           </div>
 
-          <Transport
-            playing={playing}
-            duration={duration}
-            getPosition={getPosition}
-            onTogglePlay={togglePlay}
-            onSeek={seekTo}
-            preset={preset === 'custom' ? 'all' : preset}
-            onPreset={applyPreset}
-            master={master}
-            onMaster={setMaster}
-            songKey={songKey}
-            semitones={semitones}
-            onSemitones={(n) => {
-              const id = song.videoId
-              setSemitones(n)
-              void engine
-                .setPitch(n)
-                .catch(() => {})
-                .then(() => {
-                  if (songIdRef.current === id) setPitchError(engine.pitchError)
-                })
-              void window.stemkit.setPitch(id, n).catch(() => {})
-            }}
-            onKeyOverride={(key) => {
-              const id = song.videoId
-              window.stemkit
-                .setKeyOverride(id, key)
-                .then((k) => {
-                  if (songIdRef.current === id) setSongKey(k)
-                })
-                .catch(() => {})
-            }}
-            onKeyRedetect={() => {
-              const id = song.videoId
-              const previous = songKey
-              // '…' while it runs, like the first detection
-              setSongKey(undefined)
-              window.stemkit
-                .detectKey(id, true)
-                .then((k) => {
-                  if (songIdRef.current === id) setSongKey(k)
-                })
-                .catch(() => {
-                  if (songIdRef.current === id) setSongKey(previous)
-                })
-            }}
-            youtubeUrl={youtubeUrl ?? undefined}
-          />
+          {/* on a phone the transport is the last thing in the page and sticks
+              to the bottom of the screen, so play and seek stay under the thumb
+              while the lyrics and the stems scroll past above it */}
+          <div
+            className="order-last md:order-none sticky md:static bottom-0 z-20 mt-3 md:mt-4 max-md:bg-[var(--bg)] max-md:pt-1"
+            style={{ paddingBottom: narrow ? 'max(8px, env(safe-area-inset-bottom))' : undefined }}
+          >
+            <Transport
+              playing={playing}
+              duration={duration}
+              getPosition={getPosition}
+              onTogglePlay={togglePlay}
+              onSeek={seekTo}
+              preset={preset === 'custom' ? 'all' : preset}
+              onPreset={applyPreset}
+              master={master}
+              onMaster={changeMaster}
+              muted={masterMuted}
+              onToggleMute={toggleMasterMute}
+              songKey={songKey}
+              semitones={semitones}
+              onSemitones={(n) => {
+                const id = song.videoId
+                setSemitones(n)
+                void engine
+                  .setPitch(n)
+                  .catch(() => {})
+                  .then(() => {
+                    if (songIdRef.current === id) setPitchError(engine.pitchError)
+                  })
+                void window.stemkit.setPitch(id, n).catch(() => {})
+              }}
+              onKeyOverride={(key) => {
+                const id = song.videoId
+                window.stemkit
+                  .setKeyOverride(id, key)
+                  .then((k) => {
+                    if (songIdRef.current === id) setSongKey(k)
+                  })
+                  .catch(() => {})
+              }}
+              onKeyRedetect={() => {
+                const id = song.videoId
+                const previous = songKey
+                // '…' while it runs, like the first detection
+                setSongKey(undefined)
+                window.stemkit
+                  .detectKey(id, true)
+                  .then((k) => {
+                    if (songIdRef.current === id) setSongKey(k)
+                  })
+                  .catch(() => {
+                    if (songIdRef.current === id) setSongKey(previous)
+                  })
+              }}
+              youtubeUrl={youtubeUrl ?? undefined}
+            />
+          </div>
 
           {chords && chords.segments.length > 0 && (
             <ChordTimeline
@@ -1097,6 +1191,125 @@ export function Player({ song, settings }: Props): React.ReactElement {
                   .catch((err) => setChordsError(err instanceof Error ? err.message : String(err)))
               }}
             />
+          )}
+
+          {canLyrics && (lyrics || lyricsBusy || lyricsNotFound || lyricsError || lyricsForm) && (
+            <section className="glass rounded-2xl px-3 md:px-4 py-3 mt-3 md:mt-4 min-w-0">
+              {/* the right-hand group is where the lyrics' source and the
+                  "wrong song?" control live, so new ones can join them there */}
+              <div className="flex items-center justify-between gap-2 mb-2 min-h-8">
+                <div className="flex items-baseline gap-2.5 min-w-0">
+                  <span className="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-white/30">Lyrics</span>
+                  {lyrics && (lyrics.artist || lyrics.track) && (
+                    <span className="text-[11px] text-white/40 truncate">
+                      {[lyrics.artist, lyrics.track].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {lyrics && (
+                    <span
+                      title={
+                        lyrics.aligned
+                          ? 'Words timed to the vocals stem; a mumbled or non-English line keeps its own rough timing.'
+                          : lyrics.synced
+                            ? 'Line times from the source; the words were not timed to the vocals.'
+                            : 'No line times were available, so the words are shown untimed.'
+                      }
+                      className="hidden sm:inline-flex items-center h-6 px-2 rounded-full bg-white/[0.06] text-[10.5px] font-medium text-white/45"
+                    >
+                      {lyricsSourceLabel(lyrics)}
+                    </span>
+                  )}
+                  {lyrics && !lyricsForm && (
+                    <button
+                      onClick={openLyricsSearch}
+                      className="tap no-drag h-7 px-2.5 rounded-full text-[11.5px] font-semibold text-white/50 hover:text-white hover:bg-white/[0.06] transition-colors"
+                    >
+                      Wrong song?
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {lyricsForm ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    findLyrics({ artist: lyricsForm.artist.trim(), track: lyricsForm.track.trim() })
+                    setLyricsForm(null)
+                  }}
+                  className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-end gap-2 py-1"
+                >
+                  <label className="flex flex-col gap-1 text-[10.5px] text-white/40">
+                    Artist
+                    <input
+                      value={lyricsForm.artist}
+                      onChange={(e) => setLyricsForm((f) => ({ ...f!, artist: e.target.value }))}
+                      className="no-drag h-11 sm:h-8 w-full sm:w-44 rounded-md bg-white/[0.06] px-2 text-[16px] sm:text-[13px] text-white outline-none border border-white/10 focus:border-white/30"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[10.5px] text-white/40">
+                    Title
+                    <input
+                      value={lyricsForm.track}
+                      onChange={(e) => setLyricsForm((f) => ({ ...f!, track: e.target.value }))}
+                      className="no-drag h-11 sm:h-8 w-full sm:w-56 rounded-md bg-white/[0.06] px-2 text-[16px] sm:text-[13px] text-white outline-none border border-white/10 focus:border-white/30"
+                    />
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={!lyricsForm.track.trim()}
+                      className="no-drag flex-1 sm:flex-none h-11 sm:h-8 px-3 rounded-md bg-white text-black text-[13px] sm:text-[12px] font-semibold disabled:opacity-40"
+                    >
+                      Search
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLyricsForm(null)}
+                      className="no-drag flex-1 sm:flex-none h-11 sm:h-8 px-3 rounded-md bg-white/[0.06] text-white/60 hover:text-white text-[13px] sm:text-[12px] font-semibold"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : lyrics ? (
+                lyrics.lines.length ? (
+                  <LyricsPanel data={lyrics} getPosition={getPosition} onSeek={seekTo} />
+                ) : (
+                  <p className="text-[12px] text-white/45 px-1 py-3">These lyrics came through empty.</p>
+                )
+              ) : (
+                <p className="text-[12px] text-white/45 px-1 py-3">
+                  {lyricsBusy
+                    ? 'Finding the lyrics and timing them to the singing…'
+                    : lyricsNotFound
+                      ? 'No lyrics found for this song. Try searching with the right artist and title.'
+                      : (lyricsError ?? '')}
+                </p>
+              )}
+
+              {lyrics && !lyricsForm && (
+                <p className="hidden md:block text-[10.5px] text-white/30 mt-1.5">
+                  From LRCLIB.{' '}
+                  {lyrics.aligned
+                    ? 'Words timed to the vocals stem; a mumbled or non-English line keeps its own rough timing.'
+                    : lyrics.synced
+                      ? 'Line times from LRCLIB; the words were not timed to the vocals.'
+                      : 'No line times were available, so the words are shown untimed.'}
+                </p>
+              )}
+              {lyricsNotFound && !lyricsForm && (
+                <button
+                  onClick={openLyricsSearch}
+                  className="tap no-drag text-[11.5px] font-semibold text-violet-300 hover:text-violet-200"
+                >
+                  Search by artist and title →
+                </button>
+              )}
+              {lyricsError && !lyricsForm && <p className="text-[11.5px] text-rose-300 mt-1">{lyricsError}</p>}
+            </section>
           )}
 
           {shownNoteStem && window.stemkit.getNotes && (
@@ -1121,105 +1334,6 @@ export function Player({ song, settings }: Props): React.ReactElement {
             />
           )}
 
-          {canLyrics && (lyrics || lyricsBusy || lyricsNotFound || lyricsError || lyricsForm) && (
-            <div className="glass rounded-2xl px-4 py-3 mt-4">
-              <div className="flex items-baseline justify-between gap-4 mb-2 flex-wrap">
-                <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-widest text-white/30">Lyrics</span>
-                  {lyrics && (lyrics.artist || lyrics.track) && (
-                    <span className="text-[11px] text-white/40 truncate">
-                      {[lyrics.artist, lyrics.track].filter(Boolean).join(' · ')}
-                    </span>
-                  )}
-                </div>
-                {lyrics && !lyricsForm && (
-                  <button
-                    onClick={() => setLyricsForm({ artist: song.artist ?? '', track: song.track ?? song.title })}
-                    className="no-drag text-[11px] font-semibold text-white/45 hover:text-white transition-colors"
-                  >
-                    Wrong song? Search again
-                  </button>
-                )}
-              </div>
-
-              {lyricsForm ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    findLyrics({ artist: lyricsForm.artist.trim(), track: lyricsForm.track.trim() })
-                    setLyricsForm(null)
-                  }}
-                  className="flex flex-wrap items-end gap-2 py-1"
-                >
-                  <label className="flex flex-col gap-1 text-[10.5px] text-white/40">
-                    Artist
-                    <input
-                      value={lyricsForm.artist}
-                      onChange={(e) => setLyricsForm((f) => ({ ...f!, artist: e.target.value }))}
-                      className="no-drag h-8 w-44 rounded-md bg-white/[0.06] px-2 text-[13px] text-white outline-none border border-white/10 focus:border-white/30"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-[10.5px] text-white/40">
-                    Title
-                    <input
-                      value={lyricsForm.track}
-                      onChange={(e) => setLyricsForm((f) => ({ ...f!, track: e.target.value }))}
-                      className="no-drag h-8 w-56 rounded-md bg-white/[0.06] px-2 text-[13px] text-white outline-none border border-white/10 focus:border-white/30"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={!lyricsForm.track.trim()}
-                    className="no-drag h-8 px-3 rounded-md bg-white text-black text-[12px] font-semibold disabled:opacity-40"
-                  >
-                    Search
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLyricsForm(null)}
-                    className="no-drag h-8 px-3 rounded-md bg-white/[0.06] text-white/60 hover:text-white text-[12px] font-semibold"
-                  >
-                    Cancel
-                  </button>
-                </form>
-              ) : lyrics ? (
-                lyrics.lines.length ? (
-                  <LyricsPanel data={lyrics} getPosition={getPosition} onSeek={seekTo} />
-                ) : (
-                  <p className="text-[12px] text-white/45 px-1 py-3">These lyrics came through empty.</p>
-                )
-              ) : (
-                <p className="text-[12px] text-white/45 px-1 py-3">
-                  {lyricsBusy
-                    ? 'Finding the lyrics and timing them to the singing…'
-                    : lyricsNotFound
-                      ? 'No lyrics found for this song. Try searching with the right artist and title.'
-                      : (lyricsError ?? '')}
-                </p>
-              )}
-
-              {lyrics && !lyricsForm && (
-                <p className="text-[10.5px] text-white/30 mt-1.5">
-                  From LRCLIB.{' '}
-                  {lyrics.aligned
-                    ? 'Words timed to the vocals stem; a mumbled or non-English line keeps its own rough timing.'
-                    : lyrics.synced
-                      ? 'Line times from LRCLIB; the words were not timed to the vocals.'
-                      : 'No line times were available, so the words are shown untimed.'}
-                </p>
-              )}
-              {lyricsNotFound && !lyricsForm && (
-                <button
-                  onClick={() => setLyricsForm({ artist: song.artist ?? '', track: song.track ?? song.title })}
-                  className="no-drag text-[11.5px] font-semibold text-violet-300 hover:text-violet-200"
-                >
-                  Search by artist and title →
-                </button>
-              )}
-              {lyricsError && !lyricsForm && <p className="text-[11.5px] text-rose-300 mt-1">{lyricsError}</p>}
-            </div>
-          )}
-
           {panError && <p role="status" className="mt-3 text-xs text-amber-300">{panError}</p>}
           {pitchError && <p role="status" className="mt-3 text-xs text-amber-300">{pitchError}</p>}
           {exportNotice && (
@@ -1227,13 +1341,13 @@ export function Player({ song, settings }: Props): React.ReactElement {
               <span className="min-w-0 break-all">{exportNotice.text}</span>
               <button
                 onClick={() => void window.stemkit.exportReveal(exportNotice.path).catch(() => {})}
-                className="no-drag shrink-0 rounded-md px-2 py-0.5 text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                className="tap no-drag shrink-0 rounded-md px-2 py-0.5 text-white/70 hover:text-white hover:bg-white/10 transition-colors"
               >
                 {downloads ? 'Download again' : 'Show in folder'}
               </button>
             </p>
           )}
-          <div className="mt-4 space-y-2">
+          <div className="mt-3 md:mt-4 space-y-2">
             {decoding
               ? [...Array(4)].map((_, i) => (
                   <div
@@ -1265,6 +1379,52 @@ export function Player({ song, settings }: Props): React.ReactElement {
           </div>
         </div>
       </div>
+      {menuOpen && (
+        <Sheet title="Song" onClose={closeMenu}>
+          <div className="flex flex-col gap-0.5">
+            <button
+              onClick={() => {
+                setMenuOpen(false)
+                setExportOpen(true)
+              }}
+              disabled={!canExport}
+              className={MENU_ITEM}
+            >
+              <DownloadIcon className="w-5 h-5 text-white/50" />
+              Export stems or a mix
+            </button>
+            {!song.video && window.stemkit.fetchVideo && (
+              <button onClick={fetchVideo} disabled={videoPct !== null} className={MENU_ITEM}>
+                <DownloadIcon className="w-5 h-5 text-white/50" />
+                {videoPct !== null ? (
+                  <span className="font-mono">Downloading video… {videoPct}%</span>
+                ) : (
+                  'Download the video'
+                )}
+              </button>
+            )}
+            {lyrics && (
+              <button
+                onClick={() => {
+                  setMenuOpen(false)
+                  openLyricsSearch()
+                }}
+                className={MENU_ITEM}
+              >
+                <MicIcon className="w-5 h-5 text-white/50" />
+                Search for other lyrics
+              </button>
+            )}
+            {youtubeUrl && (
+              <button onClick={() => window.stemkit.openExternal(youtubeUrl)} className={MENU_ITEM}>
+                <ExternalIcon className="w-5 h-5 text-white/50" />
+                Open on YouTube
+              </button>
+            )}
+          </div>
+          <p className="mt-3 px-3 text-[11px] text-white/35 font-mono break-words">{song.title}</p>
+        </Sheet>
+      )}
       {exportOpen && (
         <ExportDialog
           stems={stemMeta}
