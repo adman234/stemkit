@@ -27,6 +27,7 @@ import { STEM_FORMAT, compressStem, flacCopy } from './storage'
 import {
   chordsScript,
   ensureModel,
+  modelReady,
   getStatus,
   hasGpuAcceleration,
   lyricsAlignScript,
@@ -41,7 +42,7 @@ import {
   venvYtDlp,
   ytDlpRuntimeArgs
 } from './env'
-import { cleanTitle, searchLrclib } from './lyrics'
+import { cleanTitle, getLrclib, searchLrclib, type LrclibRecord, type LyricsHint } from './lyrics'
 // desktop main-process modules, reused as-is (see scripts/build-server.mjs)
 import { loadSettings } from '../main/settings'
 import {
@@ -341,56 +342,102 @@ function lyricsSourcePath(videoId: string): string {
   return join(songDir(videoId), 'lyrics-source.json')
 }
 
+/* the ranked search results, for the player's "wrong song?" list */
+export function lyricsCandidatesPath(videoId: string): string {
+  return join(songDir(videoId), 'lyrics-candidates.json')
+}
+
 export function hasLyrics(videoId: string): boolean {
   return existsSync(lyricsPath(videoId))
 }
 
 const lyricJobs = new Set<string>()
 
-/* the artist and track to look up: a caller's hint wins, then the music tags
-   captured at add time, then a guess from the title */
-function lyricsQuery(videoId: string, hint?: { artist?: string; track?: string }): {
+/* what to look up: a caller's hint wins, then the music tags captured at add
+   time; the video title always goes along, since the search tries it too */
+function lyricsQuery(videoId: string, hint?: { artist?: string; track?: string }): LyricsHint {
+  const song = loadSongs().find((s) => s.videoId === videoId)
+  const base = { title: song?.title, duration: song?.duration || undefined }
+  if (hint?.track) return { ...base, artist: hint.artist, track: hint.track }
+  if (song?.track) return { ...base, artist: song.artist, track: song.track, album: song.album }
+  const guess = cleanTitle(song?.title ?? '')
+  // the title's own "Artist - Track" first: the stored artist may be the uploader
+  return { ...base, artist: guess.artist ?? song?.artist, track: guess.track }
+}
+
+/* lyrics in a script the English aligner cannot spell (Japanese, Korean,
+   Cyrillic, ...): at least a third of the letters outside a-z once accents are
+   off. Those are timed with Whisper instead */
+function needsWhisper(text: string): boolean {
+  const letters = text.normalize('NFKD').replace(/\p{M}/gu, '').match(/\p{L}/gu) ?? []
+  if (letters.length < 20) return false
+  const latin = letters.filter((c) => /[a-z]/i.test(c)).length
+  return latin / letters.length < 0.67
+}
+
+export interface LyricsRequest {
   artist?: string
   track?: string
-} {
-  const song = loadSongs().find((s) => s.videoId === videoId)
-  if (hint?.track) return { artist: hint.artist, track: hint.track }
-  if (song?.track) return { artist: song.artist, track: song.track }
-  const guess = cleanTitle(song?.title ?? '')
-  return { artist: song?.artist ?? guess.artist, track: guess.track }
+  id?: number
+  transcribe?: boolean
 }
 
 /* finds the lyrics for a song on LRCLIB and times them to its vocals stem.
-   A hint (from the manual retry in the player) overrides the stored tags */
-export async function findLyrics(
-  videoId: string,
-  hint?: { artist?: string; track?: string }
-): Promise<void> {
+   When nothing is found and the song has a vocals stem, the words are
+   written down from the vocals with Whisper instead. A request from the
+   player can name the artist and track, pick a search result by id, or ask
+   for a transcription outright */
+export async function findLyrics(videoId: string, request?: LyricsRequest): Promise<void> {
   if (lyricJobs.has(videoId)) return
   if (!existsSync(songDir(videoId))) {
     broadcast('lyrics:event', { videoId, error: 'That song is not in the library' })
     return
   }
   lyricJobs.add(videoId)
-  broadcast('lyrics:event', { videoId, running: true })
+  const status = (message: string, pct?: number): void =>
+    broadcast('lyrics:event', { videoId, running: true, message, ...(pct !== undefined ? { pct } : {}) })
+  status('Searching for the lyrics', 0)
   try {
     const song = loadSongs().find((s) => s.videoId === videoId)
-    const query = lyricsQuery(videoId, hint)
-    const record = await searchLrclib({ ...query, duration: song?.duration })
-    if (!record) {
+    const vocals = stemFile(videoId, 'vocals')
+
+    let record: LrclibRecord | null = null
+    if (request?.id) {
+      record = await getLrclib(request.id)
+      if (!record) throw new Error('That lyrics entry is gone from LRCLIB')
+    } else if (!request?.transcribe) {
+      const query = lyricsQuery(videoId, request)
+      const found = await searchLrclib(query)
+      writeFileSync(lyricsCandidatesPath(videoId), JSON.stringify(found.candidates))
+      record = found.best
+    }
+    const transcribe = !record
+    if (transcribe && !vocals) {
       broadcast('lyrics:event', { videoId, notFound: true })
       return
     }
-    writeFileSync(lyricsSourcePath(videoId), JSON.stringify(record))
-    const vocals = stemFile(videoId, 'vocals')
-    // without a vocals stem, or with none downloaded, we still show the words;
-    // the aligner falls back to the source's own line times (or none)
-    const ok = vocals ? await ensureModel('lyrics') : false
-    const gpu = ok && loadSettings().gpuSplit && (await hasGpuAcceleration())
+    if (record) writeFileSync(lyricsSourcePath(videoId), JSON.stringify(record))
+    else rmSync(lyricsSourcePath(videoId), { force: true })
+
+    const text = `${record?.syncedLyrics ?? ''}\n${record?.plainLyrics ?? ''}`
+    const wantWhisper = !!vocals && (transcribe || needsWhisper(text))
+    // without a vocals stem, or with no model downloaded, we still show the
+    // words; the aligner falls back to the source's own line times (or none)
+    if (vocals) status(wantWhisper ? 'Getting the transcription model ready' : 'Getting the alignment model ready', 5)
+    const ok = vocals ? await ensureModel('lyrics', (pct) => status('Downloading the alignment model', Math.round(pct / 10))) : false
+    // Whisper is fetched when it is needed (a transcription, or lyrics the
+    // English aligner can't spell) and used as a second opinion whenever it
+    // is already here
+    const whisper = wantWhisper
+      ? await ensureModel('whisper', (pct) => status('Downloading the transcription model', 5 + Math.round(pct / 5)))
+      : !!vocals && modelReady('whisper')
+    if (transcribe && !whisper) {
+      broadcast('lyrics:event', { videoId, notFound: true })
+      return
+    }
+    const gpu = (ok || whisper) && loadSettings().gpuSplit && (await hasGpuAcceleration())
     const args = [
       lyricsAlignScript(),
-      '--lyrics',
-      lyricsSourcePath(videoId),
       '--out',
       lyricsPath(videoId),
       '--ckpt-dir',
@@ -400,9 +447,18 @@ export async function findLyrics(
       '--duration',
       String(song?.duration ?? 0)
     ]
+    if (record) args.push('--lyrics', lyricsSourcePath(videoId))
+    if (whisper) args.push('--whisper')
+    const onLine = (line: string): void => {
+      if (!line.startsWith('{')) return
+      try {
+        const ev = JSON.parse(line)
+        if (ev.type === 'progress') status(typeof ev.message === 'string' ? ev.message : '', 25 + Math.round((Number(ev.pct) || 0) * 0.75))
+      } catch {}
+    }
     const run = (): Promise<void> =>
-      runProcess({ videoId, tag: 'lyrics', cancelled: false, standalone: true }, venvPython(), args)
-    if (ok && vocals) {
+      runProcess({ videoId, tag: 'lyrics', cancelled: false, standalone: true }, venvPython(), args, { onLine })
+    if ((ok || whisper) && vocals) {
       args.push('--vocals', vocals)
       await withEngine(run)
     } else {
@@ -715,7 +771,7 @@ async function splitMix(
   const expected = outputStems(options)
 
   mkdirSync(stemsDir(videoId), { recursive: true })
-  progress(job, 'separate', 0, 'Waiting for a free engine slot…')
+  progress(job, 'separate', 0, 'Waiting for a free engine slotâ€¦')
 
   const release = await acquireEngine()
   try {

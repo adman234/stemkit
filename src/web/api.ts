@@ -11,6 +11,7 @@ import type {
   ChordsEvent,
   NoteData,
   NotesEvent,
+  LyricsCandidate,
   LyricsData,
   LyricsEvent,
   UpdateEvent,
@@ -283,6 +284,16 @@ const api: StemKitApi = {
   },
   findLyrics: async (videoId, hint) => {
     await request('POST', `/api/songs/${encodeURIComponent(videoId)}/lyrics`, hint ?? {})
+  },
+  getLyricsCandidates: async (videoId) => {
+    try {
+      return await request<LyricsCandidate[]>(
+        'GET',
+        `/api/songs/${encodeURIComponent(videoId)}/lyrics/candidates`
+      )
+    } catch {
+      return []
+    }
   },
   onLyricsEvent: (cb) => subscribe<LyricsEvent>('lyrics:event', cb),
   setChordLabel: (videoId, start, label) =>

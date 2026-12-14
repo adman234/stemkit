@@ -72,6 +72,7 @@ import {
   hasLyrics,
   findLyrics,
   lyricsPath,
+  lyricsCandidatesPath,
   notesPath,
   notesStems,
   previewPath,
@@ -310,10 +311,25 @@ route('GET', '/api/songs/:videoId/lyrics', async (_req, _res, params) => {
 route('POST', '/api/songs/:videoId/lyrics', async (req, _res, params) => {
   const body = await readJson(req).catch(() => ({}) as Record<string, unknown>)
   const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const id = typeof body.id === 'number' && Number.isInteger(body.id) && body.id > 0 ? body.id : undefined
   const hint =
-    str(body.artist) || str(body.track) ? { artist: str(body.artist), track: str(body.track) } : undefined
+    str(body.artist) || str(body.track) || id || body.transcribe === true
+      ? {
+          artist: str(body.artist),
+          track: str(body.track),
+          ...(id ? { id } : {}),
+          ...(body.transcribe === true ? { transcribe: true } : {})
+        }
+      : undefined
   void findLyrics(videoIdParam(params), hint)
   return null
+})
+
+// the ranked search results from the last lookup, for a "wrong song?" list
+route('GET', '/api/songs/:videoId/lyrics/candidates', async (_req, _res, params) => {
+  const file = lyricsCandidatesPath(videoIdParam(params))
+  if (!existsSync(file)) return []
+  return JSON.parse(readFileSync(file, 'utf8'))
 })
 
 // stereo pan per stem, saved beside the song (upstream's pan.json)
