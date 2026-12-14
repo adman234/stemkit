@@ -159,29 +159,34 @@ export function StemLane({
     onSeek(Math.max(0, Math.min(1, frac)) * duration)
   }
 
+  /* One row on a wide screen: name, M, S, waveform, fader, pan, export. A
+     phone gets two: name, fader, M and S on top, the waveform and pan under
+     them. The order classes move the same elements between the two. */
+  const small =
+    'tap no-drag w-6 h-6 rounded-md text-[11px] font-bold transition-colors'
   return (
     <div
-      className={`group flex flex-wrap items-center gap-2 md:gap-3 rounded-xl px-2.5 md:px-3 py-2 transition-all duration-200 glass ${
+      className={`group flex flex-wrap md:flex-nowrap items-center gap-x-2 gap-y-1.5 md:gap-3 rounded-xl px-2.5 md:px-3 py-2 transition-all duration-200 glass ${
         audible ? 'opacity-100' : 'opacity-45'
       }`}
     >
-      <div className="flex items-center gap-2 md:gap-2.5 w-28 md:w-36 shrink-0">
+      <div className="order-1 flex items-center gap-2 md:gap-2.5 w-[5.5rem] md:w-36 shrink-0 min-w-0">
         <span
-          className="flex items-center justify-center w-7 h-7 rounded-lg"
+          className="flex items-center justify-center w-7 h-7 rounded-lg shrink-0"
           style={{ background: `${meta.color}22`, color: meta.color }}
         >
           {meta.icon}
         </span>
-        <span className="text-sm font-medium capitalize">{meta.label}</span>
+        <span className="text-sm font-medium capitalize truncate">{meta.label}</span>
       </div>
 
       <button
         onClick={onToggleMute}
         title="Mute"
-        className={`no-drag w-6 h-6 rounded-md text-[11px] font-bold transition-colors ${
-          muted
-            ? 'bg-rose-400 text-black'
-            : 'bg-white/5 text-white/50 hover:bg-white/10'
+        aria-label={`Mute ${meta.label}`}
+        aria-pressed={muted}
+        className={`order-3 md:order-2 ${small} ${
+          muted ? 'bg-rose-400 text-black' : 'bg-white/5 text-white/50 hover:bg-white/10'
         }`}
       >
         M
@@ -189,29 +194,33 @@ export function StemLane({
       <button
         onClick={onToggleSolo}
         title="Solo"
-        className={`no-drag w-6 h-6 rounded-md text-[11px] font-bold transition-colors ${
-          soloed
-            ? 'bg-amber-300 text-black'
-            : 'bg-white/5 text-white/50 hover:bg-white/10'
+        aria-label={`Solo ${meta.label}`}
+        aria-pressed={soloed}
+        className={`order-4 md:order-3 ${small} ${
+          soloed ? 'bg-amber-300 text-black' : 'bg-white/5 text-white/50 hover:bg-white/10'
         }`}
       >
         S
       </button>
 
+      {/* forces the waveform onto its own row on a phone */}
+      <span className="order-5 basis-full h-0 md:hidden" aria-hidden />
+
       <canvas
         ref={canvasRef}
         onClick={handleSeek}
-        className="no-drag order-last w-full h-10 md:order-none md:w-auto md:flex-1 md:h-14 rounded-lg cursor-pointer min-w-0"
+        className="no-drag order-6 md:order-4 flex-1 min-w-0 h-10 md:h-14 rounded-lg cursor-pointer"
       />
 
-      <span className="shrink-0 flex items-center gap-2">
-        <span className="relative flex items-center w-20 md:w-24 2xl:w-36">
+      <span className="order-2 md:order-5 flex-1 md:flex-none min-w-0 flex items-center gap-2">
+        <span className="relative flex-1 md:flex-none flex items-center min-w-0 md:w-24 2xl:w-36">
           <input
             type="range"
             min={MIN_DB}
             max={MAX_DB}
             step={0.5}
             value={db}
+            aria-label={`${meta.label} volume`}
             onChange={(e) => onVolume(dbToGain(parseFloat(e.target.value)))}
             onDoubleClick={() => onVolume(1)}
             title={`${fmtDb(db)} (double click for 0 dB)`}
@@ -224,19 +233,25 @@ export function StemLane({
             style={{ left: `${((0 - MIN_DB) / (MAX_DB - MIN_DB)) * 100}%` }}
           />
         </span>
-        {/* fixed width so the lane does not shift when a boost appears */}
-        <span className="w-12 text-[10px] font-mono tabular-nums text-right text-rose-300">
+        {/* fixed width so the lane does not shift when a boost appears; a
+            phone only makes room for it while there is a boost to show */}
+        <span
+          className={`${db > 0 ? 'w-11' : 'w-0'} md:w-12 shrink-0 text-[10px] font-mono tabular-nums text-right text-rose-300`}
+        >
           {db > 0 ? fmtDb(db) : ''}
         </span>
       </span>
 
-      <PanKnob label={meta.label} color={meta.color} value={pan} onChange={onPan} />
+      <span className="order-7 md:order-6 shrink-0">
+        <PanKnob label={meta.label} color={meta.color} value={pan} onChange={onPan} />
+      </span>
 
+      {/* a phone exports from the song menu instead */}
       {onExport && (
         <button
           onClick={onExport}
           title="Export stem"
-          className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/40 hover:text-white flex items-center justify-center transition-colors shrink-0"
+          className="no-drag hidden md:flex order-7 w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/40 hover:text-white items-center justify-center transition-colors shrink-0"
         >
           <DownloadIcon className="w-3.5 h-3.5" />
         </button>

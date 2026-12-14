@@ -69,13 +69,20 @@ export function LyricsPanel({ data, getPosition, onSeek, variant = 'panel' }: Pr
 
   const aligned = data.aligned
 
+  /* The box never grows past the space it was given, whatever the screen's
+     height: it used to pad itself by a share of the window (py-[20vh]), and
+     on a phone held sideways, with the browser bars showing, that padding
+     alone was taller than its slot and pushed it over the chords below. The
+     spacers are a share of the box itself instead, so the first and last
+     lines can still reach the middle. */
   return (
     <div
       ref={scrollRef}
-      className={`relative rounded-lg bg-white/[0.03] overflow-y-auto px-4 leading-relaxed text-center ${
-        stage ? 'h-full py-[20vh]' : 'py-3 h-[220px]'
+      className={`relative min-h-0 rounded-lg bg-white/[0.03] overflow-y-auto overscroll-contain px-3 md:px-4 leading-relaxed text-center ${
+        stage ? 'h-full' : 'h-[200px] md:h-[240px]'
       }`}
     >
+      <div aria-hidden className="h-[40%]" />
       {lines.map((line, i) => {
         const on = i === current
         const seekable = line.start !== undefined
@@ -86,8 +93,12 @@ export function LyricsPanel({ data, getPosition, onSeek, variant = 'panel' }: Pr
               lineRefs.current[i] = el
             }}
             onClick={() => seekable && onSeek(line.start as number)}
-            className={`no-drag block w-full py-1 transition-colors ${
-              stage ? (on ? 'text-[24px] font-bold leading-snug' : 'text-[18px]') : 'text-[15px]'
+            className={`no-drag block w-full py-1 transition-colors break-words ${
+              stage
+                ? on
+                  ? 'text-[20px] tall:text-[24px] font-bold leading-snug'
+                  : 'text-[16px] tall:text-[18px]'
+                : 'text-[15px]'
             } ${seekable ? 'cursor-pointer' : 'cursor-default'} ${
               on ? `text-white ${stage ? '' : 'font-semibold'}` : 'text-white/35 hover:text-white/60'
             }`}
@@ -106,6 +117,7 @@ export function LyricsPanel({ data, getPosition, onSeek, variant = 'panel' }: Pr
           </button>
         )
       })}
+      <div aria-hidden className="h-[40%]" />
     </div>
   )
 }

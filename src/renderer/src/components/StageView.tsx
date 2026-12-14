@@ -66,12 +66,19 @@ export function StageView({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col gap-2 bg-[var(--bg)]" style={SAFE}>
-      <div className="shrink-0 h-12 flex items-center gap-3">
+    /* a grid, not a flex column: each band gets its own row and only the
+       lyrics row gives way when the screen is short, so nothing can be drawn
+       over anything else */
+    <div
+      className="fixed inset-0 z-50 grid grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-1.5 tall:gap-2 bg-[var(--bg)]"
+      style={SAFE}
+    >
+      <div className="min-w-0 h-11 tall:h-12 flex items-center gap-2 tall:gap-3">
         <button
           onClick={onTogglePlay}
           disabled={duration === 0}
-          className="no-drag w-10 h-10 shrink-0 rounded-full bg-white text-black flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
+          aria-label={playing ? 'Pause' : 'Play'}
+          className="no-drag w-11 h-11 shrink-0 rounded-full bg-white text-black flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
         >
           {playing ? <PauseIcon className="w-5 h-5" /> : <PlayIcon className="w-5 h-5 -translate-x-px" />}
         </button>
@@ -82,20 +89,20 @@ export function StageView({
         {document.fullscreenEnabled && (
           <button
             onClick={toggleFullscreen}
-            className="no-drag shrink-0 h-9 px-3 rounded-full bg-white/[0.06] text-[12px] font-medium text-white/60 hover:text-white transition-colors"
+            className="tap no-drag shrink-0 h-9 px-3 rounded-full bg-white/[0.06] text-[12px] font-medium text-white/60 hover:text-white transition-colors"
           >
             {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
           </button>
         )}
         <button
           onClick={onExit}
-          className="no-drag shrink-0 h-9 px-3 rounded-full bg-white/[0.06] text-[12px] font-medium text-white/60 hover:text-white transition-colors"
+          className="tap no-drag shrink-0 h-9 px-3 rounded-full bg-white/[0.06] text-[12px] font-medium text-white/60 hover:text-white transition-colors"
         >
           Full view
         </button>
       </div>
 
-      <div className="flex-1 min-h-0">
+      <div className="min-h-0 overflow-hidden rounded-lg">
         {lyrics?.lines.length ? (
           <LyricsPanel variant="stage" data={lyrics} getPosition={getPosition} onSeek={onSeek} />
         ) : (
@@ -116,8 +123,8 @@ export function StageView({
         )}
       </div>
 
-      {chords && chords.segments.length > 0 && (
-        <div className="shrink-0">
+      {chords && chords.segments.length > 0 ? (
+        <div className="min-w-0">
           <ChordTimeline
             variant="stage"
             chords={chords}
@@ -126,16 +133,19 @@ export function StageView({
             onSeek={onSeek}
           />
         </div>
+      ) : (
+        <div />
       )}
 
-      <div className="shrink-0 h-[52px] flex items-center gap-2 overflow-x-auto">
+      <div className="min-w-0 h-11 tall:h-[52px] flex items-center gap-2 overflow-x-auto overscroll-contain">
         {stems.map((s) => {
           const on = audible(s.id)
           return (
             <button
               key={s.id}
               onClick={() => onToggleStem(s.id)}
-              className={`no-drag shrink-0 min-h-[40px] px-4 rounded-full flex items-center gap-2 text-[13px] font-medium capitalize whitespace-nowrap transition-colors ${
+              aria-pressed={on}
+              className={`no-drag shrink-0 h-10 tall:h-11 px-4 rounded-full flex items-center gap-2 text-[13px] font-medium capitalize whitespace-nowrap transition-colors ${
                 on ? '' : 'bg-white/[0.04] text-white/30'
               }`}
               style={on ? { background: `${s.color}1f`, color: s.color, boxShadow: `inset 0 0 0 1px ${s.color}55` } : undefined}
