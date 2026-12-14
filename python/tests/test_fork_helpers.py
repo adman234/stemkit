@@ -116,9 +116,9 @@ class ForceAlignTest(unittest.TestCase):
 
     def test_tokens_land_on_the_frames_they_are_heard(self):
         a, b = la.VOCAB["A"], la.VOCAB["B"]
-        frames, score = la.force_align(self.emissions(10, {3: a, 7: b}), [a, b])
+        frames, scores = la.force_align(self.emissions(10, {3: a, 7: b}), [a, b])
         self.assertEqual(list(frames), [3, 7])
-        self.assertAlmostEqual(score, 0.0)
+        np.testing.assert_allclose(scores, [0.0, 0.0], atol=1e-6)
 
     def test_too_short_a_stretch_cannot_hold_the_tokens(self):
         a = la.VOCAB["A"]

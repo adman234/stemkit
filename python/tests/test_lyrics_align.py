@@ -149,6 +149,41 @@ class GuidedTest(unittest.TestCase):
         lines = la.transcript_lines(words)
         self.assertEqual([l["text"] for l in lines], ["one two three four", "five six seven"])
 
+    def test_transcript_lines_break_at_capitals(self):
+        def lines(text):
+            words = [{"start": 0.3 * i, "end": 0.3 * i + 0.3, "text": w} for i, w in enumerate(text.split())]
+            return [l["text"] for l in la.transcript_lines(words)]
+
+        self.assertEqual(lines("Never gonna give you up Never gonna let you down and I know"),
+                         ["Never gonna give you up", "Never gonna let you down and I know"])
+        self.assertEqual(lines("Der Mond und die Sonne am Himmel Nacht"), ["Der Mond und die Sonne am Himmel Nacht"])
+
+    def test_a_word_heard_by_two_windows_is_kept_once(self):
+        first = [{"start": 62.0, "end": 62.4, "text": "for"}]
+        again = [{"start": 62.5, "end": 62.9, "text": "For"}, {"start": 63.0, "end": 63.2, "text": "so"}]
+        self.assertEqual([w["text"] for w in la.without_repeat(first, again, 62.95)], ["so"])
+        later = [{"start": 63.5, "end": 63.9, "text": "for"}]
+        self.assertEqual(la.without_repeat(first, later, 62.95), later)
+
+
+class DecoderTest(unittest.TestCase):
+    def test_token_starts_follow_the_attention(self):
+        rng = np.random.default_rng(0)
+        starts = [10, 60, 85, 150, 210]
+        att = rng.random((3, 5, 260)) * 0.05
+        for k, (a, b) in enumerate(zip(starts, starts[1:] + [260])):
+            att[:, k, a:b] += 1.0
+        found = la.token_starts(att)
+        self.assertEqual(found, sorted(found))
+        for want, got in zip(starts[1:], found[1:]):
+            self.assertAlmostEqual(got, want, delta=5)
+
+    def test_stock_phrases_are_dropped_only_over_long_stretches(self):
+        self.assertTrue(la.made_up(" Thank you.", 14.0))
+        self.assertTrue(la.made_up("ご視聴ありがとうございました。", 10.0))
+        self.assertFalse(la.made_up("Thank you.", 1.5))
+        self.assertFalse(la.made_up("Thank you for the music", 14.0))
+
 
 if __name__ == "__main__":
     unittest.main()

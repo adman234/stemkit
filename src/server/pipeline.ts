@@ -1346,7 +1346,11 @@ function runProcess(
     child.on('close', (code) => {
       if (!alive(job)) return reject(new Error('cancelled'))
       if (code === 0 && !scriptError) return resolve()
-      if (scriptError) return reject(new Error(`Separation failed: ${scriptError}`))
+      if (scriptError) {
+        // lyrics, notes and chords run on their own: their message says enough
+        const side = ['lyrics', 'notes', 'chords'].includes(job.tag)
+        return reject(new Error(side ? scriptError : `Separation failed: ${scriptError}`))
+      }
       const detail =
         stderrTail.split('\n').filter(Boolean).slice(-2).join(' / ') ||
         stdoutTail.split('\n').filter(Boolean).slice(-1).join('')

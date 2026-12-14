@@ -72,6 +72,7 @@ CHECKPOINT = "wav2vec2-base-960h.safetensors"
 MODEL_LABEL = "wav2vec2 base 960h"
 WHISPER_DIR = "whisper-large-v3-turbo"
 WHISPER_LABEL = "Whisper large-v3 turbo"
+MAX_TOKENS = 220  # a window of 28 s never holds more
 SAMPLE_RATE = 16000
 FRAME = 320 / SAMPLE_RATE  # one model frame is 20 ms
 CHUNK_SECONDS = 20
@@ -505,52 +506,177 @@ def repetitive(text):
 CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]")
 
 
+# what Whisper writes for humming, breaths and silence: subtitles' sign-offs
+STOCK = {"thank you", "thank you very much", "thank you so much", "thanks for watching", "thank you for watching",
+         "thanks", "you", "bye", "bye bye", "please subscribe", "subtitles by the amara org community",
+         "ご視聴ありがとうございました", "ありがとうございました", "시청해주셔서 감사합니다", "谢谢观看", "感谢观看"}
+
+
+def made_up(text, seconds):
+    """a stock phrase that is all Whisper heard in a long stretch"""
+    plain = " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
+    return seconds >= 4.0 and plain in STOCK
+
+
+def free_ram():
+    """bytes a Linux box or container can still give out; None elsewhere
+    (Windows and macOS have swap to fall back on)"""
+    def number(path):
+        try:
+            with open(path) as f:
+                return int(f.read())
+        except (OSError, ValueError):  # no such file, or "max"
+            return None
+
+    try:
+        with open("/proc/meminfo") as f:
+            free = next(int(l.split()[1]) * 1024 for l in f if l.startswith("MemAvailable"))
+    except (OSError, StopIteration):
+        return None
+    limit, used = number("/sys/fs/cgroup/memory.max"), number("/sys/fs/cgroup/memory.current")
+    return min(free, limit - used) if limit is not None and used is not None else free
+
+
+def token_starts(att):
+    """when each token was sung, from the decoder's cross-attention
+    [heads, tokens, frames]: the path through it that only moves forward
+    (the method of OpenAI's whisper/timing.py). One frame number per token"""
+    att = np.asarray(att, np.float32)
+    att = (att - att.mean(axis=1, keepdims=True)) / (att.std(axis=1, keepdims=True) + 1e-8)
+    att = np.pad(att, ((0, 0), (0, 0), (3, 3)), mode="edge")
+    att = np.median(np.lib.stride_tricks.sliding_window_view(att, 7, axis=-1), axis=-1)
+    cost = (-att.mean(axis=0)).tolist()
+    n, m = len(cost), len(cost[0])
+    inf = float("inf")
+    prev = [0.0] + [inf] * m
+    steps = []
+    for row in cost:
+        cur = [inf] * (m + 1)
+        step = bytearray(m + 1)
+        for j in range(1, m + 1):
+            diagonal, down, right = prev[j - 1], prev[j], cur[j - 1]
+            if diagonal <= down and diagonal <= right:
+                best = diagonal
+            elif down <= right:
+                best, step[j] = down, 1
+            else:
+                best, step[j] = right, 2
+            cur[j] = row[j - 1] + best
+        prev = cur
+        steps.append(step)
+    starts = [0] * n
+    i, j = n, m
+    while i > 0 and j > 0:
+        starts[i - 1] = j - 1
+        step = steps[i - 1][j]
+        if step != 2:
+            i -= 1
+        if step != 1:
+            j -= 1
+    return starts
+
+
 class Whisper:
-    def __init__(self, models_dir, device):
+    def __init__(self, models_dir, device, dtype=None):
         import torch
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
         path = os.path.join(models_dir, WHISPER_DIR)
         self.torch = torch
         self.device = device
-        self.dtype = torch.float16 if device == "cuda" else torch.float32
+        if dtype is None and device == "cuda":
+            dtype = torch.float16
+        elif dtype is None:
+            # float32 peaks at 3.5 GB; bfloat16 needs 2 GB but is several
+            # times slower on most CPUs, so only where memory is short
+            ram = free_ram()
+            dtype = torch.bfloat16 if ram is not None and ram < 4.2e9 else torch.float32
+        self.dtype = dtype
         self.processor = WhisperProcessor.from_pretrained(path)
-        self.model = WhisperForConditionalGeneration.from_pretrained(path, torch_dtype=self.dtype).to(device).eval()
+        self.model = self._load(path, WhisperForConditionalGeneration).to(device, self.dtype).eval()
         self.tok = self.processor.tokenizer
-        gc = self.model.generation_config
-        self.lang_ids = {v: k.strip("<|>") for k, v in getattr(gc, "lang_to_id", {}).items()}
-        self.special = set(self.tok.all_special_ids)
-        self.ts_begin = getattr(gc, "no_timestamps_token_id", 50364) + 1
+        self.lang_ids = {v: k.strip("<|>") for k, v in self.model.generation_config.lang_to_id.items()}
 
-    def _generate(self, chunk, language):
+    def _load(self, path, cls):
+        """the model, built empty on the meta device and given the file's
+        tensors as they are, so loading needs one copy of the weights in RAM
+        (from_pretrained wants the accelerate package for that)"""
         torch = self.torch
+        from transformers import GenerationConfig, WhisperConfig
+
+        try:
+            from safetensors.torch import load_file
+
+            config = WhisperConfig.from_pretrained(path)
+            with torch.device("meta"):
+                model = cls(config)
+            state = load_file(os.path.join(path, "model.safetensors"))
+            model.load_state_dict(state, strict=False, assign=True)
+            del state
+            model.tie_weights()
+            if any(t.is_meta for t in list(model.parameters()) + list(model.buffers())):
+                raise RuntimeError("weights missing from the file")
+            model.generation_config = GenerationConfig.from_pretrained(path)
+            return model
+        except Exception:  # noqa: BLE001
+            return cls.from_pretrained(path, torch_dtype=self.dtype)
+
+    def _decode(self, chunk, language):
+        """(tokens, start times, language) for a window, always taking the
+        likeliest token. Not generate(): its token times keep the encoder's
+        attentions, gigabytes nobody reads, and fail in transformers 4.45"""
+        torch = self.torch
+        from transformers.cache_utils import DynamicCache, EncoderDecoderCache
+
+        model, gc = self.model, self.model.generation_config
         feats = self.processor(chunk, sampling_rate=SAMPLE_RATE, return_tensors="pt").input_features
-        feats = feats.to(self.device, self.dtype)
-        kwargs = dict(return_token_timestamps=True, task="transcribe", max_new_tokens=220)
-        if language:
-            kwargs["language"] = language
+        frames = max(1, min(1500, len(chunk) // 320))  # 50 a second
+        sot, eot = gc.decoder_start_token_id, self.tok.eos_token_id
+        tokens, rows = [], []
         with torch.inference_mode():
-            try:
-                out = self.model.generate(feats, num_frames=len(chunk) // 160, **kwargs)
-            except TypeError:
-                out = self.model.generate(feats, **kwargs)
-        seq = out["sequences"][0].tolist()
-        ts = out["token_timestamps"][0].tolist()
-        if len(ts) != len(seq):
-            # some versions leave the decoder prompt off one of the two
-            k = min(len(ts), len(seq))
-            seq, ts = seq[-k:], ts[-k:]
-        return seq, ts
+            enc = (model.get_encoder()(feats.to(self.device, self.dtype), return_dict=True).last_hidden_state,)
+
+            def run(ids, **kwargs):
+                ids = torch.tensor([ids], device=self.device)
+                return model(encoder_outputs=enc, decoder_input_ids=ids, return_dict=True, **kwargs)
+
+            if f"<|{language}|>" not in gc.lang_to_id:
+                ids = sorted(self.lang_ids)
+                language = self.lang_ids[ids[int(run([sot], use_cache=False).logits[0, -1, ids].argmax())]]
+            feed = [sot, gc.lang_to_id[f"<|{language}|>"], gc.task_to_id["transcribe"], gc.no_timestamps_token_id]
+            cache = EncoderDecoderCache(DynamicCache(), DynamicCache())
+            never = [t for t in (gc.suppress_tokens or []) if t != eot]
+            for step in range(MAX_TOKENS):
+                out = run(feed, past_key_values=cache, use_cache=True, output_attentions=True)
+                cache = out.past_key_values
+                # the last row of attention is the one that picked this token
+                rows.append(
+                    torch.stack([out.cross_attentions[l][0, h, -1, :frames] for l, h in gc.alignment_heads])
+                    .float().cpu().numpy()
+                )
+                logits = out.logits[0, -1].float()
+                logits[never] = -float("inf")
+                logits[eot + 1 :] = -float("inf")  # languages, tasks, timestamps
+                if step == 0:
+                    logits[gc.begin_suppress_tokens or []] = -float("inf")
+                token = int(logits.argmax())
+                if token == eot:
+                    break
+                tokens.append(token)
+                feed = [token]
+        if not tokens:
+            return [], [], language
+        starts = token_starts(np.stack(rows, axis=1))
+        return tokens, [f * 0.02 for f in starts[: len(tokens)]], language
 
     def words(self, chunk, offset, language=None):
         """the words sung in a window, with times, and the language heard"""
-        seq, ts = self._generate(chunk, language)
-        heard = next((self.lang_ids[t] for t in seq if t in self.lang_ids), language)
-        pieces = [(t, s) for t, s in zip(seq, ts) if t not in self.special and t < self.ts_begin]
+        tokens, starts, heard = self._decode(chunk, language)
+        pieces = list(zip(tokens, starts))
         text = self.tok.decode([t for t, _ in pieces]).strip()
-        if not text or repetitive(text):
-            return [], heard
         dur = len(chunk) / SAMPLE_RATE
+        if not text or repetitive(text) or made_up(text, dur):
+            return [], heard
         out = []
         cur, cur_start = [], None
 
@@ -574,6 +700,9 @@ class Whisper:
                 cur_start = s
             cur.append(t)
         flush(min(dur, (pieces[-1][1] if pieces else 0) + 0.4))
+        if out:
+            # the first word is given the silence before it as well
+            out[0]["start"] = max(out[0]["start"], out[0]["end"] - 0.6)
         for w in out:
             w["end"] = max(w["end"], w["start"] + 0.08)
         return out, heard
@@ -583,6 +712,7 @@ class Whisper:
         windows = voiced_windows(audio)
         words = []
         langs = {}
+        heard_to = 0.0
         for n, (a, b) in enumerate(windows):
             chunk = audio[int(a * SAMPLE_RATE) : int(b * SAMPLE_RATE)]
             if len(chunk) < SAMPLE_RATE // 2:
@@ -594,16 +724,31 @@ class Whisper:
                 # mumbled line isn't heard as another language
                 if language is None and sum(langs.values()) >= 25:
                     language = max(langs, key=langs.get)
-            words.extend(ws)
+            words.extend(without_repeat(words, ws, heard_to))
+            heard_to = b
             on_progress((n + 1) / max(1, len(windows)))
         lang = language or (max(langs, key=langs.get) if langs else None)
         return words, lang
 
 
+def without_repeat(words, more, heard_to):
+    """the next window's words, less a first word the last window already
+    heard: windows share a moment where they meet, up to heard_to"""
+    if words and more and more[0]["start"] < heard_to:
+        if "".join(map(fold, more[0]["text"])) == "".join(map(fold, words[-1]["text"])):
+            return more[1:]
+    return more
+
+
 def transcript_lines(words):
-    """Whisper's words broken into lines at pauses and sentence ends"""
+    """Whisper's words broken into lines at pauses, sentence ends, and the
+    capitals it starts a sung line with"""
     lines = []
     cur = []
+    capital = [w["text"][:1].isupper() and not re.match(r"I\b", w["text"]) for w in words]
+    # German capitalizes nouns, and some windows come out in title case
+    if sum(capital) > 0.35 * len(words):
+        capital = [False] * len(words)
     for i, w in enumerate(words):
         cur.append(w)
         nxt = words[i + 1] if i + 1 < len(words) else None
@@ -613,6 +758,7 @@ def transcript_lines(words):
         long_enough = len(cur) >= (14 if cjk else 4)
         if (
             gap > 0.7
+            or (nxt and len(cur) >= 3 and capital[i + 1])
             or (long_enough and re.search(r"[.!?。！？]$", w["text"]))
             or len(cur) >= (24 if cjk else 10)
             or chars > 60
@@ -777,6 +923,7 @@ def main():
     heard, language = [], None
     use_whisper = args.whisper and mono is not None and (transcribe_only or spellable(raw) < 0.67)
     whisper = None
+    whisper_error = None
     if args.whisper and mono is not None:
         try:
             if use_whisper:
@@ -788,9 +935,16 @@ def main():
                 )
         except Exception as err:  # noqa: BLE001
             emit(type="progress", stage="separate", pct=65, message=f"Transcription skipped: {err}")
-            heard, whisper = [], None
+            whisper_error = str(err) or type(err).__name__
+            heard = []
+        # Whisper is the bigger of the two models: let it go before wav2vec2
+        # loads, so a small box holds one at a time
+        whisper = None
+        free_memory()
 
     if transcribe_only:
+        if whisper_error:
+            fail(f"Transcription failed: {whisper_error}")
         if not heard:
             fail("No words could be heard in the vocals")
         lines = transcript_lines(heard)
@@ -810,6 +964,7 @@ def main():
 
     # wav2vec2 for everything it can spell
     em = np.zeros((0, 32), np.float32)
+    model = None
     if mono is not None and (timed or raw) and spellable(raw) >= 0.34:
         emit(type="progress", stage="separate", pct=66 if heard else 0, message="Listening to the vocals")
         try:
@@ -847,12 +1002,16 @@ def main():
         if weak and not heard and len(weak) >= max(2, len(lines) // 5):
             try:
                 emit(type="progress", stage="separate", pct=90, message="Listening again for the lines that were missed")
-                whisper = whisper or Whisper(args.ckpt_dir, device)
+                model = None  # wav2vec2 is done: make room
+                free_memory()
+                whisper = Whisper(args.ckpt_dir, device)
                 heard, language = whisper.transcribe(
                     mono, lambda frac: emit(type="progress", stage="separate", pct=90 + int(frac * 8))
                 )
             except Exception as err:  # noqa: BLE001
                 emit(type="progress", stage="separate", pct=98, message=f"Second listen skipped: {err}")
+            whisper = None
+            free_memory()
         if heard:
             guided = apply_guided(lines, heard, only_estimated=bool(len(em)))
 
@@ -881,6 +1040,20 @@ def main():
     estimated = sum(1 for l in lines if l.get("estimated"))
     emit(type="done", lines=len(lines), estimated=estimated, shift=shift, guided=guided,
          seconds=round(time.time() - started, 1), device=device)
+
+
+def free_memory():
+    """gives back the memory of models no longer referenced"""
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def shift_from_heard(timed, heard):
