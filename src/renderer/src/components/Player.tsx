@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppSettings, ChordData, LyricsData, NoteData, Song, SongKey, StemId, StemPanMap } from '../../../shared/types'
+import type { AppSettings, ChordData, LyricsData, LyricsRequest, NoteData, Song, SongKey, StemId, StemPanMap } from '../../../shared/types'
 import { DEFAULT_STEMS } from '../../../shared/types'
 import { decodeStem, engine, decodePayload, type BufferMap } from '../lib/engine'
 import { buildStemMeta } from '../lib/stems'
@@ -11,6 +11,7 @@ import { StemLane } from './StemLane'
 import { ChordTimeline } from './ChordTimeline'
 import { NoteRoll } from './NoteRoll'
 import { LyricsPanel } from './LyricsPanel'
+import { LyricsPicker } from './LyricsPicker'
 import { StageView } from './StageView'
 import { Transport, type PresetId } from './Transport'
 import { useWakeLock } from '../lib/wakeLock'
@@ -49,9 +50,24 @@ const MENU_ITEM =
 // where the lyrics came from and how closely they follow the singing, for the
 // small badge in the lyrics header
 function lyricsSourceLabel(data: LyricsData): string {
+  if (data.transcribed) return 'Transcribed'
   const source = data.source === 'lrclib' ? 'LRCLIB' : data.source
   const timing = data.aligned ? 'word-timed' : data.synced ? 'line-timed' : 'untimed'
   return source ? `${source} · ${timing}` : timing
+}
+
+// the same in a sentence, under the lyrics
+function lyricsSourceNote(data: LyricsData): string {
+  if (data.transcribed) return 'Written down from the vocals by a speech model, so some words may be wrong.'
+  const timing = data.aligned
+    ? 'Words timed to the vocals stem; a mumbled line keeps its own rough timing.'
+    : data.synced
+      ? 'Line times from LRCLIB; the words were not timed to the vocals.'
+      : 'No line times were available, so the words are shown untimed.'
+  const moved = data.offset
+    ? ` Moved ${Math.abs(data.offset).toFixed(1)} s ${data.offset > 0 ? 'later' : 'earlier'} to match this recording.`
+    : ''
+  return `From LRCLIB. ${timing}${moved}`
 }
 
 // which note model the roll shows and transcribes with, kept across songs
@@ -225,7 +241,9 @@ export function Player({ song, settings }: Props): React.ReactElement {
   const [lyricsBusy, setLyricsBusy] = useState(false)
   const [lyricsError, setLyricsError] = useState<string | null>(null)
   const [lyricsNotFound, setLyricsNotFound] = useState(false)
-  const [lyricsForm, setLyricsForm] = useState<{ artist: string; track: string } | null>(null)
+  // what the lookup is doing and how far along it is, while one runs
+  const [lyricsStatus, setLyricsStatus] = useState<{ message: string; pct: number } | null>(null)
+  const [lyricsPicker, setLyricsPicker] = useState(false)
 
   const [vols, setVols] = useState<Partial<Record<StemId, number>>>({})
   const [pans, setPans] = useState<StemPanMap>({})
@@ -519,7 +537,12 @@ export function Player({ song, settings }: Props): React.ReactElement {
     setLyrics(null)
     setLyricsNotFound(false)
     setLyricsError(null)
-    setLyricsForm(null)
+    setLyricsBusy(false)
+    setLyricsStatus(null)
+    setLyricsPicker(false)
+  }, [song.videoId])
+
+  useEffect(() => {
     if (!song.lyrics || !window.stemkit.getLyrics) return
     let alive = true
     void window.stemkit.getLyrics(song.videoId).then((data) => {
@@ -547,17 +570,24 @@ export function Player({ song, settings }: Props): React.ReactElement {
         void window.stemkit.getLyrics?.(song.videoId).then(setLyrics)
       } else if (ev.running) {
         setLyricsBusy(true)
+        setLyricsStatus((was) => ({ message: ev.message || was?.message || '', pct: ev.pct ?? was?.pct ?? 0 }))
         setLyricsError(null)
         setLyricsNotFound(false)
       }
     })
   }, [song.videoId])
 
-  const findLyrics = (hint?: { artist?: string; track?: string }): void => {
+  const findLyrics = (request?: LyricsRequest): void => {
     setLyricsBusy(true)
+    setLyricsStatus(null)
     setLyricsError(null)
     setLyricsNotFound(false)
-    void window.stemkit.findLyrics?.(song.videoId, hint)
+    const id = song.videoId
+    window.stemkit.findLyrics?.(id, request).catch((err) => {
+      if (songIdRef.current !== id) return
+      setLyricsBusy(false)
+      setLyricsError(err instanceof Error ? err.message : String(err))
+    })
   }
 
   useEffect(() => {
@@ -895,8 +925,8 @@ export function Player({ song, settings }: Props): React.ReactElement {
     void window.stemkit.fetchVideo?.(song.videoId)
   }
 
-  const openLyricsSearch = (): void =>
-    setLyricsForm({ artist: song.artist ?? '', track: song.track ?? song.title })
+  const openLyricsPicker = (): void => setLyricsPicker(true)
+  const closeLyricsPicker = useCallback(() => setLyricsPicker(false), [])
 
   const canExport = !decoding && !decodeError && stemMeta.length > 0
   const transcribeBusy = noteStems.length > 0 && notesBusy.has(`${noteStems[0]}:${noteModel}`)
@@ -922,6 +952,7 @@ export function Player({ song, settings }: Props): React.ReactElement {
         chords={shownChords}
         lyrics={lyrics}
         lyricsBusy={lyricsBusy}
+        lyricsMessage={lyricsStatus?.message}
         canLyrics={canLyrics}
         onFindLyrics={() => findLyrics()}
         stems={stemMeta}
@@ -953,12 +984,12 @@ export function Player({ song, settings }: Props): React.ReactElement {
       {/* overflow-x-hidden: the glow behind the video is wider than the page */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 md:px-6 pt-3 md:pt-0 md:pb-6">
         <div className="w-full flex flex-col">
-          <div className="flex flex-col md:flex-row md:items-start gap-3 md:gap-4">
+          <div className="flex flex-col md:flex-row md:flex-wrap md:items-start gap-3 md:gap-4">
             {/* a cover image on its own is not worth a third of a phone's
                 screen: there it shrinks into the song card instead */}
             <div
               className={`relative w-full md:w-auto md:h-[220px] 2xl:h-[300px] aspect-video shrink-0 ${
-                thumbnailOnly ? 'hidden md:block' : ''
+                thumbnailOnly ? 'hidden lg:block' : ''
               }`}
             >
               <div className="absolute -inset-4 bg-violet-500/10 blur-3xl rounded-full pointer-events-none" />
@@ -986,7 +1017,7 @@ export function Player({ song, settings }: Props): React.ReactElement {
               </div>
             </div>
 
-            <aside className="flex-1 min-w-0 self-stretch md:min-h-[220px] 2xl:min-h-[300px] glass rounded-2xl px-3.5 md:px-6 py-3 md:py-5 rise-in flex flex-col justify-between gap-3">
+            <aside className="flex-1 md:basis-80 min-w-0 self-stretch lg:min-h-[220px] 2xl:min-h-[300px] glass rounded-2xl px-3.5 md:px-6 py-3 md:py-5 rise-in flex flex-col justify-between gap-3">
               <div className="flex items-center gap-3 md:gap-4">
                 <SongThumb
                   videoId={song.videoId}
@@ -1193,7 +1224,7 @@ export function Player({ song, settings }: Props): React.ReactElement {
             />
           )}
 
-          {canLyrics && (lyrics || lyricsBusy || lyricsNotFound || lyricsError || lyricsForm) && (
+          {canLyrics && (lyrics || lyricsBusy || lyricsNotFound || lyricsError) && (
             <section className="glass rounded-2xl px-3 md:px-4 py-3 mt-3 md:mt-4 min-w-0">
               {/* the right-hand group is where the lyrics' source and the
                   "wrong song?" control live, so new ones can join them there */}
@@ -1209,106 +1240,60 @@ export function Player({ song, settings }: Props): React.ReactElement {
                 <div className="flex items-center gap-1.5 shrink-0">
                   {lyrics && (
                     <span
-                      title={
-                        lyrics.aligned
-                          ? 'Words timed to the vocals stem; a mumbled or non-English line keeps its own rough timing.'
-                          : lyrics.synced
-                            ? 'Line times from the source; the words were not timed to the vocals.'
-                            : 'No line times were available, so the words are shown untimed.'
-                      }
-                      className="hidden sm:inline-flex items-center h-6 px-2 rounded-full bg-white/[0.06] text-[10.5px] font-medium text-white/45"
+                      title={lyricsSourceNote(lyrics)}
+                      className="inline-flex items-center h-6 px-2 rounded-full bg-white/[0.06] text-[10.5px] font-medium text-white/45"
                     >
-                      {lyricsSourceLabel(lyrics)}
+                      {/* a phone has room for the song's name or the source, not both */}
+                      <span className="hidden sm:inline">{lyricsSourceLabel(lyrics)}</span>
+                      <span className="sm:hidden">
+                        {lyrics.transcribed ? 'Transcribed' : lyrics.aligned || lyrics.synced ? 'Timed' : 'Untimed'}
+                      </span>
                     </span>
                   )}
-                  {lyrics && !lyricsForm && (
+                  {!lyricsBusy && (
                     <button
-                      onClick={openLyricsSearch}
+                      onClick={openLyricsPicker}
                       className="tap no-drag h-7 px-2.5 rounded-full text-[11.5px] font-semibold text-white/50 hover:text-white hover:bg-white/[0.06] transition-colors"
                     >
-                      Wrong song?
+                      {lyrics && !lyrics.transcribed ? 'Wrong song?' : 'Choose lyrics'}
                     </button>
                   )}
                 </div>
               </div>
 
-              {lyricsForm ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    findLyrics({ artist: lyricsForm.artist.trim(), track: lyricsForm.track.trim() })
-                    setLyricsForm(null)
-                  }}
-                  className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-end gap-2 py-1"
-                >
-                  <label className="flex flex-col gap-1 text-[10.5px] text-white/40">
-                    Artist
-                    <input
-                      value={lyricsForm.artist}
-                      onChange={(e) => setLyricsForm((f) => ({ ...f!, artist: e.target.value }))}
-                      className="no-drag h-11 sm:h-8 w-full sm:w-44 rounded-md bg-white/[0.06] px-2 text-[16px] sm:text-[13px] text-white outline-none border border-white/10 focus:border-white/30"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-[10.5px] text-white/40">
-                    Title
-                    <input
-                      value={lyricsForm.track}
-                      onChange={(e) => setLyricsForm((f) => ({ ...f!, track: e.target.value }))}
-                      className="no-drag h-11 sm:h-8 w-full sm:w-56 rounded-md bg-white/[0.06] px-2 text-[16px] sm:text-[13px] text-white outline-none border border-white/10 focus:border-white/30"
-                    />
-                  </label>
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={!lyricsForm.track.trim()}
-                      className="no-drag flex-1 sm:flex-none h-11 sm:h-8 px-3 rounded-md bg-white text-black text-[13px] sm:text-[12px] font-semibold disabled:opacity-40"
-                    >
-                      Search
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLyricsForm(null)}
-                      className="no-drag flex-1 sm:flex-none h-11 sm:h-8 px-3 rounded-md bg-white/[0.06] text-white/60 hover:text-white text-[13px] sm:text-[12px] font-semibold"
-                    >
-                      Cancel
-                    </button>
+              {lyricsBusy && (
+                <div role="status" className="mb-2 px-1">
+                  <div className="flex items-baseline justify-between gap-3 text-[12px] text-white/60">
+                    <span className="truncate">{lyricsStatus?.message || 'Searching for the lyrics'}…</span>
+                    {!!lyricsStatus?.pct && <span className="shrink-0 tabular-nums">{lyricsStatus.pct}%</span>}
                   </div>
-                </form>
-              ) : lyrics ? (
-                lyrics.lines.length ? (
+                  <div className="mt-1.5 h-1 rounded-full bg-white/[0.08] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-violet-400 transition-[width] duration-500"
+                      style={{ width: `${Math.max(2, lyricsStatus?.pct ?? 0)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+              {lyricsNotFound && (
+                <p className="text-[12.5px] text-white/60 px-1 pb-2">
+                  {lyrics
+                    ? 'That search found nothing, so these lyrics stay.'
+                    : 'No lyrics found. Choose lyrics to search by another artist or title, or to transcribe the vocals.'}
+                </p>
+              )}
+              {lyricsError && <p className="text-[12.5px] text-rose-300 px-1 pb-2 break-words">{lyricsError}</p>}
+
+              {lyrics &&
+                (lyrics.lines.length ? (
                   <LyricsPanel data={lyrics} getPosition={getPosition} onSeek={seekTo} />
                 ) : (
-                  <p className="text-[12px] text-white/45 px-1 py-3">These lyrics came through empty.</p>
-                )
-              ) : (
-                <p className="text-[12px] text-white/45 px-1 py-3">
-                  {lyricsBusy
-                    ? 'Finding the lyrics and timing them to the singing…'
-                    : lyricsNotFound
-                      ? 'No lyrics found for this song. Try searching with the right artist and title.'
-                      : (lyricsError ?? '')}
-                </p>
-              )}
+                  <p className="text-[12px] text-white/45 px-1 py-3">
+                    {lyrics.instrumental ? 'Marked as an instrumental.' : 'These lyrics came through empty.'}
+                  </p>
+                ))}
 
-              {lyrics && !lyricsForm && (
-                <p className="hidden md:block text-[10.5px] text-white/30 mt-1.5">
-                  From LRCLIB.{' '}
-                  {lyrics.aligned
-                    ? 'Words timed to the vocals stem; a mumbled or non-English line keeps its own rough timing.'
-                    : lyrics.synced
-                      ? 'Line times from LRCLIB; the words were not timed to the vocals.'
-                      : 'No line times were available, so the words are shown untimed.'}
-                </p>
-              )}
-              {lyricsNotFound && !lyricsForm && (
-                <button
-                  onClick={openLyricsSearch}
-                  className="tap no-drag text-[11.5px] font-semibold text-violet-300 hover:text-violet-200"
-                >
-                  Search by artist and title →
-                </button>
-              )}
-              {lyricsError && !lyricsForm && <p className="text-[11.5px] text-rose-300 mt-1">{lyricsError}</p>}
+              {lyrics && <p className="hidden md:block text-[10.5px] text-white/30 mt-1.5">{lyricsSourceNote(lyrics)}</p>}
             </section>
           )}
 
@@ -1379,6 +1364,18 @@ export function Player({ song, settings }: Props): React.ReactElement {
           </div>
         </div>
       </div>
+      {lyricsPicker && (
+        <LyricsPicker
+          videoId={song.videoId}
+          duration={duration || song.duration}
+          title={song.title}
+          artist={song.artist}
+          track={song.track}
+          currentId={lyrics?.id}
+          onPick={findLyrics}
+          onClose={closeLyricsPicker}
+        />
+      )}
       {menuOpen && (
         <Sheet title="Song" onClose={closeMenu}>
           <div className="flex flex-col gap-0.5">
@@ -1403,16 +1400,16 @@ export function Player({ song, settings }: Props): React.ReactElement {
                 )}
               </button>
             )}
-            {lyrics && (
+            {canLyrics && !lyricsBusy && (
               <button
                 onClick={() => {
                   setMenuOpen(false)
-                  openLyricsSearch()
+                  openLyricsPicker()
                 }}
                 className={MENU_ITEM}
               >
                 <MicIcon className="w-5 h-5 text-white/50" />
-                Search for other lyrics
+                Choose lyrics
               </button>
             )}
             {youtubeUrl && (

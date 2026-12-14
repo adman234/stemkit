@@ -354,11 +354,12 @@ export function hasLyrics(videoId: string): boolean {
 const lyricJobs = new Set<string>()
 
 /* what to look up: a caller's hint wins, then the music tags captured at add
-   time; the video title always goes along, since the search tries it too */
+   time. The video title goes along, since the search tries it too, except with
+   a hint: someone typing a name may be doing so because the title misleads */
 function lyricsQuery(videoId: string, hint?: { artist?: string; track?: string }): LyricsHint {
   const song = loadSongs().find((s) => s.videoId === videoId)
   const base = { title: song?.title, duration: song?.duration || undefined }
-  if (hint?.track) return { ...base, artist: hint.artist, track: hint.track }
+  if (hint?.track) return { duration: base.duration, artist: hint.artist, track: hint.track }
   if (song?.track) return { ...base, artist: song.artist, track: song.track, album: song.album }
   const guess = cleanTitle(song?.title ?? '')
   // the title's own "Artist - Track" first: the stored artist may be the uploader
@@ -410,6 +411,12 @@ export async function findLyrics(videoId: string, request?: LyricsRequest): Prom
       const found = await searchLrclib(query)
       writeFileSync(lyricsCandidatesPath(videoId), JSON.stringify(found.candidates))
       record = found.best
+      // a search by hand that finds nothing leaves the song's lyrics alone;
+      // the player offers a transcription as its own button
+      if (!record && request?.track) {
+        broadcast('lyrics:event', { videoId, notFound: true })
+        return
+      }
     }
     const transcribe = !record
     if (transcribe && !vocals) {
