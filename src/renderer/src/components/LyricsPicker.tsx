@@ -36,7 +36,7 @@ function distinct(list: LyricsCandidate[], currentId?: number): LyricsCandidate[
 export function searchTerms(title: string, artist?: string, track?: string): { artist: string; track: string } {
   if (track) return { artist: artist ?? '', track }
   const bare = title.replace(/\s*[([【][^)\]】]*[)\]】]/g, '').split('|')[0].trim() || title
-  const [first, ...rest] = bare.split(/\s+[-–—]\s+/)
+  const [first, ...rest] = bare.split(/\s+[-\u2013\u2014]\s+/)
   return rest.length ? { artist: first, track: rest.join(' - ') } : { artist: artist ?? '', track: bare }
 }
 

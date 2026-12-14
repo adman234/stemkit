@@ -71,18 +71,18 @@ export function cleanTitle(title: string): { artist?: string; track: string } {
     .replace(NOISE, '')
     .replace(/\b(?:official\s+)?(?:music\s+)?video\b/gi, '')
     .replace(/\b(?:official\s+)?(?:lyric|audio)s?\s*$/gi, '')
-    .replace(/\s*[-–]\s*topic\s*$/i, '')
+    .replace(/\s*[-\u2013]\s*topic\s*$/i, '')
     .replace(/\s*[|｜].*$/, '') // "Song | Show name" or "Song | Lyrics"
     .replace(/[“”"]/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
-  t = t.replace(/^[-–—:\s]+|[-–—:\s]+$/g, '')
+  t = t.replace(/^[-\u2013\u2014:\s]+|[-\u2013\u2014:\s]+$/g, '')
   // Japanese titles: Artist「Track」 or Artist『Track』
   const jp = t.match(/^(.*?)\s*[「『](.+?)[」』]/)
   if (jp && jp[1].trim()) return { artist: jp[1].trim(), track: stripFeat(jp[2]) }
   if (jp) return { track: stripFeat(jp[2]) }
   // "Artist - Title" (or an en/em dash); the first split is the artist
-  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/)
+  const m = t.match(/^(.+?)\s+[-\u2013\u2014]\s+(.+)$/)
   if (m) return { artist: m[1].trim(), track: stripFeat(m[2]) }
   return { track: stripFeat(t) || title }
 }
@@ -99,7 +99,7 @@ function stripFeat(s: string): string {
 export function mainArtist(a: string): string {
   return (
     a
-      .replace(/\s*[-–]\s*topic\s*$/i, '')
+      .replace(/\s*[-\u2013]\s*topic\s*$/i, '')
       .replace(/\s*(?:vevo|official channel|official|music)\s*$/i, '')
       .replace(FEAT, '')
       .trim() || a.trim()
@@ -112,7 +112,7 @@ export function bareTrack(t: string): string {
   return (
     stripFeat(t)
       .replace(/\s*[([][^)\]]*[)\]]/g, '')
-      .replace(/\s+[-–—]\s+.*$/, '')
+      .replace(/\s+[-\u2013\u2014]\s+.*$/, '')
       .trim() || t.trim()
   )
 }
@@ -318,7 +318,7 @@ export function searchUrls(hint: LyricsHint, asked: Variant[]): string[] {
     push(`${BASE}/search?${new URLSearchParams({ q: [v.artist, v.track].filter(Boolean).join(' ') }).toString()}`)
   }
   if (hint.title) {
-    const loose = hint.title.replace(NOISE, '').replace(/[-–—|｜"“”]/g, ' ').replace(/\s+/g, ' ').trim()
+    const loose = hint.title.replace(NOISE, '').replace(/[-\u2013\u2014|｜"“”]/g, ' ').replace(/\s+/g, ' ').trim()
     if (loose) push(`${BASE}/search?${new URLSearchParams({ q: loose }).toString()}`)
   }
   return urls
