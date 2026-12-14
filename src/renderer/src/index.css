@@ -135,6 +135,10 @@ input[type="range"]:hover::-webkit-slider-thumb {
     min-width: 44px;
     min-height: 44px;
   }
+  /* height only, for buttons whose width comes from a grid */
+  .tap-h {
+    min-height: 44px;
+  }
   /* a 4px track is a hard target for a finger: the input grows to 44px and
      only its middle 4px are painted, so the track looks the same */
   input[type="range"] {
