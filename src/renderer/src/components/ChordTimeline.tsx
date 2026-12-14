@@ -380,7 +380,7 @@ export function ChordTimeline({
       </div>
 
       {editingSegment && (
-        <div className="mt-2.5 rounded-xl bg-black/30 border border-white/[0.07] px-3 py-2.5 rise-in">
+        <div className="mt-2.5 rounded-xl bg-black/30 border border-white/[0.07] px-2 sm:px-3 py-2.5 rise-in">
           <div className="flex items-center justify-between gap-x-3 gap-y-1 mb-2 flex-wrap">
             <span className="text-[12px] text-white/70">
               Chord at <span className="font-mono">{fmtTime(editingSegment.start)}</span>
@@ -419,7 +419,7 @@ export function ChordTimeline({
                 <button
                   key={root}
                   onClick={() => setChord(quality === 'maj' ? root : `${root}:${quality}`)}
-                  className={`no-drag sm:w-9 h-10 sm:h-7 rounded-md text-[12px] sm:text-[11px] font-semibold transition-colors ${
+                  className={`tap-h no-drag sm:w-9 h-11 sm:h-7 rounded-md text-[12px] sm:text-[11px] font-semibold transition-colors ${
                     on ? 'bg-white text-black' : 'bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                 >
@@ -438,7 +438,7 @@ export function ChordTimeline({
                   key={q.id}
                   disabled={!valid}
                   onClick={() => setChord(q.id === 'maj' ? root : `${root}:${q.id}`)}
-                  className={`no-drag px-2.5 h-10 sm:h-7 rounded-md text-[12px] sm:text-[11px] font-semibold transition-colors disabled:opacity-30 ${
+                  className={`tap-h no-drag px-2.5 h-11 sm:h-7 rounded-md text-[12px] sm:text-[11px] font-semibold transition-colors disabled:opacity-30 ${
                     on ? 'bg-white text-black' : 'bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                 >

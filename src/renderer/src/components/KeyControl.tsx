@@ -49,7 +49,7 @@ export function KeyControl({ songKey, onOverride, onRedetect, children, inline =
     <button
       key={name}
       onClick={() => choose(name)}
-      className={`px-1.5 py-1 [@media(pointer:coarse)]:min-h-10 rounded-md text-[12px] transition-colors ${
+      className={`tap-h px-1.5 py-1 rounded-md text-[12px] transition-colors ${
         name === effective ? 'bg-white/90 text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'
       }`}
     >
@@ -77,7 +77,7 @@ export function KeyControl({ songKey, onOverride, onRedetect, children, inline =
           role="dialog"
           aria-label="Original key"
           className={`no-drag p-2 rounded-xl bg-[#16151d] border border-white/[0.08] ${
-            inline ? 'order-last w-full mt-1' : 'absolute bottom-full right-0 mb-2 z-50 w-64 shadow-2xl'
+            inline ? 'order-last w-full mt-1' : 'absolute bottom-full right-0 mb-2 z-50 w-64 [@media(pointer:coarse)]:w-76 shadow-2xl'
           }`}
         >
           {songKey?.detected === null && (
@@ -86,7 +86,7 @@ export function KeyControl({ songKey, onOverride, onRedetect, children, inline =
                 onRedetect()
                 setOpen(false)
               }}
-              className="w-full text-left px-2 py-1 mb-1 rounded-md text-[12px] text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+              className="tap-h w-full text-left px-2 py-1 mb-1 rounded-md text-[12px] text-white/70 hover:bg-white/10 hover:text-white transition-colors"
             >
               Detection failed · Detect again
             </button>
@@ -94,7 +94,7 @@ export function KeyControl({ songKey, onOverride, onRedetect, children, inline =
           {(songKey?.detected || override) && (
             <button
               onClick={() => choose(null)}
-              className={`w-full text-left px-2 py-1 mb-1 rounded-md text-[12px] transition-colors ${
+              className={`tap-h w-full text-left px-2 py-1 mb-1 rounded-md text-[12px] transition-colors ${
                 !override ? 'text-white bg-white/10' : 'text-white/70 hover:bg-white/10 hover:text-white'
               }`}
             >

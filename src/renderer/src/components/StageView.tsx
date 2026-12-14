@@ -148,7 +148,7 @@ export function StageView({
               key={s.id}
               onClick={() => onToggleStem(s.id)}
               aria-pressed={on}
-              className={`no-drag shrink-0 h-10 tall:h-11 px-4 rounded-full flex items-center gap-2 text-[13px] font-medium capitalize whitespace-nowrap transition-colors ${
+              className={`no-drag shrink-0 h-11 px-4 rounded-full flex items-center gap-2 text-[13px] font-medium capitalize whitespace-nowrap transition-colors ${
                 on ? '' : 'bg-white/[0.04] text-white/30'
               }`}
               style={on ? { background: `${s.color}1f`, color: s.color, boxShadow: `inset 0 0 0 1px ${s.color}55` } : undefined}

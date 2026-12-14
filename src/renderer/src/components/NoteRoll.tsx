@@ -382,16 +382,16 @@ export function NoteRoll(props: Props): React.ReactElement {
   const label = STEM_INFO[stem]?.label ?? stem
 
   return (
-    <div className="glass rounded-2xl px-4 py-3 mt-4">
-      <div className="flex items-baseline justify-between gap-4 mb-2 flex-wrap">
+    <div className="glass rounded-2xl px-3 md:px-4 py-3 mt-3 md:mt-4 min-w-0">
+      <div className="flex items-center justify-between gap-x-4 gap-y-2 mb-2 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-white/30">Notes</span>
-          <span className="flex gap-1">
+          <span className="flex flex-wrap gap-1">
             {stems.map((s) => (
               <button
                 key={s}
                 onClick={() => onStem(s)}
-                className={`no-drag px-2 h-6 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                className={`tap no-drag px-2 h-6 rounded-md text-[11px] font-semibold capitalize transition-colors ${
                   s === stem ? 'bg-white text-black' : 'bg-white/[0.06] text-white/55 hover:text-white hover:bg-white/10'
                 }`}
               >
@@ -405,7 +405,7 @@ export function NoteRoll(props: Props): React.ReactElement {
                 key={m.id}
                 onClick={() => onModel(m.id)}
                 title={m.blurb}
-                className={`no-drag px-2 h-5 rounded text-[11px] font-semibold transition-colors ${
+                className={`tap no-drag px-2 h-5 rounded text-[11px] font-semibold transition-colors ${
                   m.id === model ? 'bg-white text-black' : 'text-white/55 hover:text-white'
                 }`}
               >
@@ -424,7 +424,7 @@ export function NoteRoll(props: Props): React.ReactElement {
                       localStorage.setItem(VIEW_KEY, v)
                     } catch {}
                   }}
-                  className={`no-drag px-2 h-5 rounded text-[11px] font-semibold transition-colors ${
+                  className={`tap no-drag px-2 h-5 rounded text-[11px] font-semibold transition-colors ${
                     (v === 'tab') === tabView ? 'bg-white text-black' : 'text-white/55 hover:text-white'
                   }`}
                 >
@@ -444,7 +444,7 @@ export function NoteRoll(props: Props): React.ReactElement {
                 } catch {}
               }}
               title="The tuning the part is played in: frets are worked out for it"
-              className="no-drag h-6 rounded-md bg-white/[0.06] text-white/70 text-[11px] font-semibold px-1.5 border-0 outline-none"
+              className="tap no-drag h-6 rounded-md bg-white/[0.06] text-white/70 text-[11px] font-semibold px-1.5 border-0 outline-none"
             >
               {tunings.map((t) => (
                 <option key={t.id} value={t.id} className="bg-[#18161f]">
@@ -457,7 +457,7 @@ export function NoteRoll(props: Props): React.ReactElement {
             <button
               onClick={() => setLead((v) => !v)}
               title="Keep only the highest note at each moment: on a guitar stem with rhythm and lead together, that is mostly the lead"
-              className={`no-drag px-2 h-6 rounded-md text-[11px] font-semibold transition-colors ${
+              className={`tap no-drag px-2 h-6 rounded-md text-[11px] font-semibold transition-colors ${
                 lead ? 'bg-violet-400/90 text-black' : 'bg-white/[0.06] text-white/55 hover:text-white hover:bg-white/10'
               }`}
             >
@@ -466,28 +466,28 @@ export function NoteRoll(props: Props): React.ReactElement {
           )}
         </div>
         {data && (
-          <div className="flex items-center gap-2 md:gap-3 shrink-0 text-[11px] text-white/35 font-mono flex-wrap">
-            <span>{shown.length} notes</span>
-            <span className="min-w-16 text-center text-[13px] font-sans font-semibold text-white tabular-nums">
+          <div className="flex items-center gap-2 md:gap-3 min-w-0 md:shrink-0 text-[11px] text-white/35 font-mono flex-wrap">
+            <span className="hidden sm:inline">{shown.length} notes</span>
+            <span className="hidden sm:inline min-w-16 text-center text-[13px] font-sans font-semibold text-white tabular-nums">
               {nowText}
             </span>
-            <span className="flex items-center gap-1 ml-1">
+            <span className="flex flex-wrap items-center gap-1 md:ml-1">
               <button
                 onClick={() => stepZoom(-1)}
                 disabled={zoom === ZOOM_STEPS[0]}
                 title="Zoom out"
-                className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
+                className="tap no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
               >
                 −
               </button>
-              <span className="w-14 text-center tabular-nums" title="How much of the song is on screen">
+              <span className="hidden sm:inline w-14 text-center tabular-nums" title="How much of the song is on screen">
                 {following ? fmtTime(span / zoom) : 'whole song'}
               </span>
               <button
                 onClick={() => stepZoom(1)}
                 disabled={zoom === ZOOM_STEPS[ZOOM_STEPS.length - 1]}
                 title="Zoom in (or scroll on the roll)"
-                className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
+                className="tap no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
               >
                 +
               </button>
@@ -498,7 +498,7 @@ export function NoteRoll(props: Props): React.ReactElement {
                 }}
                 disabled={!following}
                 title="Fit the whole song"
-                className="no-drag flex items-center justify-center w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
+                className="tap no-drag flex items-center justify-center w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
               >
                 <ZoomResetIcon className="w-3.5 h-3.5" />
               </button>
@@ -517,7 +517,7 @@ export function NoteRoll(props: Props): React.ReactElement {
                     )
                   }
                   title="Download the tab as a text file, in bars on the song's beat"
-                  className="no-drag flex items-center gap-1 h-6 px-2 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-sans font-semibold transition-colors"
+                  className="tap no-drag flex items-center justify-center gap-1 h-6 px-2 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-sans font-semibold transition-colors"
                 >
                   <DownloadIcon className="w-3.5 h-3.5" />
                   Tab
@@ -532,7 +532,7 @@ export function NoteRoll(props: Props): React.ReactElement {
                   )
                 }
                 title={lead ? 'Download the top line as a MIDI file' : 'Download every note as a MIDI file'}
-                className="no-drag flex items-center gap-1 h-6 px-2 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-sans font-semibold transition-colors"
+                className="tap no-drag flex items-center justify-center gap-1 h-6 px-2 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-sans font-semibold transition-colors"
               >
                 <DownloadIcon className="w-3.5 h-3.5" />
                 MIDI
@@ -563,7 +563,7 @@ export function NoteRoll(props: Props): React.ReactElement {
           ) : (
             <button
               onClick={() => onTranscribe(stem)}
-              className="no-drag text-violet-300 hover:text-violet-200 transition-colors"
+              className="tap no-drag text-left text-violet-300 hover:text-violet-200 transition-colors"
             >
               Transcribe the {label} with {modelName} →
             </button>
