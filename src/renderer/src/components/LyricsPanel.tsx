@@ -1,5 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LyricsData } from '../../../shared/types'
+
+// kana, CJK ideographs and hangul: Japanese and Chinese are written without
+// spaces, and a line timed by Whisper comes back one character per word
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
+
+/* Whether each timed word is followed by a space, so "君の名前" timed one
+   character at a time does not turn into "君 の 名 前". The line's own text
+   says where its spaces are, which also keeps the spaces Korean does use
+   between words; when the words cannot be found in it in order, no space
+   goes next to a CJK character and one goes everywhere else. */
+function wordGaps(text: string, words: string[]): boolean[] {
+  const gaps: boolean[] = []
+  let at = 0
+  for (let k = 0; k < words.length - 1; k++) {
+    const start = text.indexOf(words[k], at)
+    const next = start < 0 ? -1 : text.indexOf(words[k + 1], start + words[k].length)
+    if (start < 0 || next < 0) {
+      const last = words[k].slice(-1)
+      const first = words[k + 1].slice(0, 1)
+      gaps.push(!CJK.test(last) && !CJK.test(first))
+      continue
+    }
+    gaps.push(/\s/.test(text.slice(start + words[k].length, next)))
+    at = start + words[k].length
+  }
+  return gaps
+}
 
 interface Props {
   data: LyricsData
@@ -68,6 +95,11 @@ export function LyricsPanel({ data, getPosition, onSeek, variant = 'panel' }: Pr
   }, [current])
 
   const aligned = data.aligned
+  // only the line being sung is drawn word by word
+  const gaps = useMemo(
+    () => (current >= 0 ? wordGaps(lines[current].text, lines[current].words.map((w) => w.text)) : []),
+    [lines, current]
+  )
 
   /* The box never grows past the space it was given, whatever the screen's
      height: it used to pad itself by a share of the window (py-[20vh]), and
@@ -107,7 +139,8 @@ export function LyricsPanel({ data, getPosition, onSeek, variant = 'panel' }: Pr
               <span>
                 {line.words.map((w, k) => (
                   <span key={k} className={k <= word ? 'text-white' : 'text-white/45'}>
-                    {w.text}{' '}
+                    {w.text}
+                    {gaps[k] ? ' ' : ''}
                   </span>
                 ))}
               </span>
