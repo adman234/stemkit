@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, createReadStream, createWriteStream, statSync, r
 import { createHash } from 'crypto'
 import { once } from 'events'
 import { Readable } from 'stream'
-import { delimiter, dirname, join, resolve } from 'path'
+import { basename, delimiter, dirname, join, resolve } from 'path'
 import type { EngineStatus, GpuVendor, ModelStatus } from '../shared/types'
 import { MODELS, type ModelId } from '../shared/engines'
 import { broadcast } from './events'
@@ -578,7 +578,16 @@ export function ensureFtWeights(onProgress?: (pct: number) => void): Promise<boo
    desktop code path. Every url is pinned (a commit, a tag, or a release
    asset whose hash is checked) and every file carries its sha256; bumping a
    model means updating both */
-const MODEL_FILES: Record<Exclude<ModelId, 'vocals'>, { file: string; url: string; sha256: string }> = {
+interface ModelFile {
+  file: string
+  url: string
+  sha256: string
+}
+
+/* a model that is more than one file (Whisper: weights, config, tokenizer)
+   lists the rest under extra. They are fetched before the main file, so the
+   main file being there means the whole set is */
+const MODEL_FILES: Record<Exclude<ModelId, 'vocals'>, ModelFile & { extra?: ModelFile[] }> = {
   sw: {
     file: 'BS-Roformer-SW.ckpt',
     url: 'https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/BS-Roformer-SW.ckpt',
@@ -612,6 +621,25 @@ const MODEL_FILES: Record<Exclude<ModelId, 'vocals'>, { file: string; url: strin
     file: 'wav2vec2-base-960h.safetensors',
     url: 'https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/model.safetensors',
     sha256: '8aa76ab2243c81747a1f832954586bc566090c83a0ac167df6f31f0fa917d74a'
+  },
+  // openai/whisper-large-v3-turbo (MIT), pinned: writes down the words when no
+  // lyrics are found, and times lyrics the English aligner cannot spell
+  whisper: {
+    file: 'whisper-large-v3-turbo/model.safetensors',
+    url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors',
+    sha256: '542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1',
+    extra: [
+      { file: 'whisper-large-v3-turbo/config.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json', sha256: 'c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a' },
+      { file: 'whisper-large-v3-turbo/generation_config.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json', sha256: 'cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c' },
+      { file: 'whisper-large-v3-turbo/preprocessor_config.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/preprocessor_config.json', sha256: '7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711' },
+      { file: 'whisper-large-v3-turbo/tokenizer.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json', sha256: '297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd' },
+      { file: 'whisper-large-v3-turbo/tokenizer_config.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json', sha256: '844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389' },
+      { file: 'whisper-large-v3-turbo/vocab.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json', sha256: 'e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387' },
+      { file: 'whisper-large-v3-turbo/merges.txt', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt', sha256: '2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6' },
+      { file: 'whisper-large-v3-turbo/added_tokens.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json', sha256: '3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0' },
+      { file: 'whisper-large-v3-turbo/special_tokens_map.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json', sha256: 'baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74' },
+      { file: 'whisper-large-v3-turbo/normalizer.json', url: 'https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json', sha256: 'bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd' }
+    ]
   }
 }
 
@@ -621,6 +649,11 @@ const modelListeners = new Map<ModelId, Set<(pct: number) => void>>()
 
 function modelPath(id: ModelId): string {
   return id === 'vocals' ? vocalsEnginePath() : join(modelsDir(), MODEL_FILES[id].file)
+}
+
+/* the model is on disk, without fetching it if not */
+export function modelReady(id: ModelId): boolean {
+  return existsSync(modelPath(id))
 }
 
 export function ensureModel(id: ModelId, onProgress?: (pct: number) => void): Promise<boolean> {
@@ -636,8 +669,12 @@ export function ensureModel(id: ModelId, onProgress?: (pct: number) => void): Pr
   if (!promise) {
     const { name, sizeMb } = MODELS[id]
     promise = (async () => {
-      mkdirSync(modelsDir(), { recursive: true })
+      mkdirSync(dirname(modelPath(id)), { recursive: true })
       sendEnvEvent(`Downloading ${name} (${sizeMb} MB, one time)`)
+      for (const f of MODEL_FILES[id].extra ?? []) {
+        const dest = join(modelsDir(), f.file)
+        if (!existsSync(dest)) await downloadTo(f.url, dest, `${name} (${basename(f.file)})`, undefined, f.sha256)
+      }
       await downloadTo(
         MODEL_FILES[id].url,
         modelPath(id),

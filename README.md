@@ -38,8 +38,9 @@ the desktop app, use [upstream's releases](https://github.com/danielravina/stemk
   Pitch.
 - **Sing-along lyrics**: an option on the add-song screen (off by default) finds the
   lyrics on LRCLIB and times them to the singing with a small alignment model on the
-  vocals stem, word by word. Also available from the player, with a manual search when
-  the automatic match is wrong.
+  vocals stem, word by word. When nobody has the lyrics, Whisper writes them down from the
+  vocals. The player can also pick another match, search by artist and title, or
+  transcribe on request.
 - **Downloaded video playback** that stays in sync without rebuffering, as an
   alternative to the YouTube embed. Songs show the cover image by default, and the video
   can be picked per song or made the default with `STEMKIT_PICTURE`.
@@ -125,6 +126,7 @@ The add song panel picks the engine, the instruments and a few options per song.
 | Split drum kit | MDX23C DrumSep turns the drums stem into kick, snare, toms, hi-hat, ride and crash | | +10 s | about 1.2 GB | 438 MB |
 | Key and chords | BTC chord recognition marks the chords on a timeline and names the key. It listens to the harmonic stems, not the full mix | | +5 s | about 0.6 GB | 12 MB |
 | Sync lyrics | Finds the lyrics on LRCLIB and times them to the singing with wav2vec2 on the vocals stem. Off by default; needs the vocals stem | | +10 s | about 1 GB | 378 MB |
+| Lyrics transcription | Whisper large-v3 turbo writes the words down from the vocals stem when LRCLIB has none, and times lyrics in other scripts. Fetched the first time it is needed | | not measured on a GPU; about 7 min for a 3.5 min song on a 4-core CPU | not measured; 2 to 3.5 GB of RAM on the CPU | 1622 MB |
 | Notes (YourMT3+) | The default note model: a multi-instrument transformer. Accurate, GPU-friendly, from the player after the split | | about 20 s per stem | about 2 GB | 536 MB |
 | Notes (Basic Pitch) | Spotify's light note model. Fast, tiny, rougher. Runs on the CPU | | a few seconds | none | 0.2 MB |
 
@@ -154,10 +156,16 @@ been worked out, and the MIDI file uses that tempo.
 Lyrics come from [LRCLIB](https://lrclib.net), looked up by the song's artist and title
 (sent to lrclib.net). When a result carries line times they are used; the words are then
 timed to the vocals stem by a CTC forced alignment over [wav2vec2](https://huggingface.co/facebook/wav2vec2-base-960h)
-(Apache 2.0) in `python/lyrics_align.py`. A line the model cannot follow (another
-language, a mumbled line) keeps its own rough timing. Turn it on per song on the add-song
-screen, or use **Find lyrics** in the player; a manual artist and title search is there
-for when the automatic match is wrong.
+(Apache 2.0) in `python/lyrics_align.py`. When all the lines run early or late against
+the recording, they are moved together to match it. A line the model cannot follow, such
+as a mumbled one, keeps its own rough timing. Turn it on per song on the add-song screen,
+or use **Find lyrics** in the player.
+
+Lyrics in a script that model cannot spell (Japanese, Korean, Cyrillic and others) are
+timed with [Whisper large-v3 turbo](https://huggingface.co/openai/whisper-large-v3-turbo)
+(MIT) instead. It also writes the words down from the vocals when LRCLIB has nothing;
+expect some wrong words there. **Wrong song?** in the player lists the other matches,
+searches by artist and title, and can start a transcription.
 
 The guitar, other and bass stems open as **Tab**. The transcription has pitches, not
 strings, so `src/renderer/src/lib/tab.ts` picks a string and fret for every note the way
@@ -229,5 +237,5 @@ Developing the web version: `npm run web:build` builds the UI into `out/web` and
 
 MIT, as upstream. See [LICENSE](LICENSE). The bundled and fetched models keep their own
 licenses: YourMT3+ model code from the authors' Hugging Face Space (Apache 2.0, the
-GitHub repo is GPL and is not used), Basic Pitch (Apache 2.0), wav2vec2 (Apache 2.0),
+GitHub repo is GPL and is not used), Basic Pitch (Apache 2.0), wav2vec2 (Apache 2.0), Whisper (MIT),
 and lyrics from LRCLIB. Checkpoints are downloaded at runtime, not redistributed here.

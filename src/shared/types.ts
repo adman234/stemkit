@@ -204,6 +204,38 @@ export interface LyricsData {
   aligned: boolean
   lines: LyricsLine[]
   model?: string | null
+  // no lyrics were found: the words were written down from the vocals by a
+  // speech model, so expect mistakes
+  transcribed?: boolean
+  // the language the words are in, when a model worked it out (ISO 639-1)
+  language?: string | null
+  // seconds the source's line times were moved by to meet the singing (a
+  // music video with an intro the album version doesn't have)
+  offset?: number
+}
+
+// web version: one of the lyrics search results, for a "wrong song?" list
+export interface LyricsCandidate {
+  id: number
+  artist: string
+  track: string
+  album?: string
+  duration?: number
+  synced: boolean
+  plain: boolean
+  instrumental: boolean
+  // 0..1, how well it matches the song; the list is sorted by it
+  match: number
+}
+
+// web version: what to look for when lyrics are searched again by hand
+export interface LyricsRequest {
+  artist?: string
+  track?: string
+  // use this search result (a LyricsCandidate id) instead of searching
+  id?: number
+  // skip the search and write the words down from the vocals
+  transcribe?: boolean
 }
 
 // web version: progress of a lyrics lookup on a song
@@ -214,6 +246,9 @@ export interface LyricsEvent {
   error?: string
   // the search found nothing: the player can offer a manual retry
   notFound?: boolean
+  // what the lookup is doing now, and how far along (0-100)
+  message?: string
+  pct?: number
 }
 
 export interface AppSettings {
@@ -424,6 +459,8 @@ export interface StemKitApi {
   // web version only: lyrics found online and timed to the singing
   getLyrics?(videoId: string): Promise<LyricsData | null>
   // hint overrides the stored artist/track when a search found nothing
-  findLyrics?(videoId: string, hint?: { artist?: string; track?: string }): Promise<void>
+  findLyrics?(videoId: string, hint?: LyricsRequest): Promise<void>
+  // the ranked search results from the last lookup, best first
+  getLyricsCandidates?(videoId: string): Promise<LyricsCandidate[]>
   onLyricsEvent?(cb: (ev: LyricsEvent) => void): () => void
 }

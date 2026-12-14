@@ -97,7 +97,7 @@ export function optionBlurb(id: OptionId, engine: EngineId): string {
 
 /* ---------- model checkpoints ---------- */
 
-export type ModelId = 'vocals' | 'sw' | 'drumsep' | 'chords' | 'notes' | 'notes-ymt3' | 'lyrics'
+export type ModelId = 'vocals' | 'sw' | 'drumsep' | 'chords' | 'notes' | 'notes-ymt3' | 'lyrics' | 'whisper'
 
 export const MODELS: Record<ModelId, { name: string; sizeMb: number }> = {
   vocals: { name: 'Studio vocals (Mel-Band Roformer)', sizeMb: 913 },
@@ -106,7 +106,8 @@ export const MODELS: Record<ModelId, { name: string; sizeMb: number }> = {
   chords: { name: 'Key and chords (BTC)', sizeMb: 12 },
   notes: { name: 'Note transcription (Basic Pitch)', sizeMb: 1 },
   'notes-ymt3': { name: 'Note transcription (YourMT3+)', sizeMb: 536 },
-  lyrics: { name: 'Lyrics alignment (wav2vec2)', sizeMb: 378 }
+  lyrics: { name: 'Lyrics alignment (wav2vec2)', sizeMb: 378 },
+  whisper: { name: 'Lyrics transcription (Whisper large-v3 turbo)', sizeMb: 1622 }
 }
 
 /* stems worth transcribing into notes; drums have no pitch to read */

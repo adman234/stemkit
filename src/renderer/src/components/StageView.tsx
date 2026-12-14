@@ -15,6 +15,8 @@ interface Props {
   chords: ChordData | null
   lyrics: LyricsData | null
   lyricsBusy: boolean
+  // what the lookup is doing now
+  lyricsMessage?: string
   canLyrics: boolean
   onFindLyrics: () => void
   stems: { id: StemId; label: string; color: string }[]
@@ -45,6 +47,7 @@ export function StageView({
   chords,
   lyrics,
   lyricsBusy,
+  lyricsMessage,
   canLyrics,
   onFindLyrics,
   stems,
@@ -108,7 +111,7 @@ export function StageView({
         ) : (
           <div className="h-full flex items-center justify-center rounded-lg bg-white/[0.03] text-[14px] text-white/40">
             {lyricsBusy ? (
-              'Finding the lyrics…'
+              `${lyricsMessage || 'Finding the lyrics'}…`
             ) : canLyrics ? (
               <button
                 onClick={onFindLyrics}
