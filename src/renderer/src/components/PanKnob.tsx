@@ -26,7 +26,7 @@ export function PanKnob({ label, color, value, onChange }: Props): React.ReactEl
         aria-valuenow={value}
         aria-valuetext={value === 0 ? 'Center' : `${Math.round(Math.abs(value) * 100)}% ${value < 0 ? 'left' : 'right'}`}
         title="Drag up or right to pan right. Double-click to center."
-        className="relative h-7 w-7 rounded-full border border-white/20 bg-white/5 cursor-ew-resize touch-none select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+        className="hit relative h-7 w-7 rounded-full border border-white/20 bg-white/5 cursor-ew-resize touch-none select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
         onPointerDown={(e) => {
           if (e.button !== 0 || drag.current) return
           e.preventDefault()

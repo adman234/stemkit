@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* tall: screens with room to spare vertically. The landscape stage view
+   tightens up below this, where a phone's browser bars eat the height */
+@custom-variant tall (@media (min-height: 400px));
+
 :root {
   --bg: #0b0b10;
   color-scheme: dark;
@@ -120,5 +124,55 @@ input[type="range"]:hover::-webkit-slider-thumb {
   }
   .drawer.drawer-open {
     transform: translateX(0);
+  }
+}
+
+/* Touch targets: on a touch screen the small controls grow to 44px, the size
+   a thumb can hit, while a mouse keeps the compact desktop layout. The
+   element keeps its look and only gains the room around it. */
+@media (pointer: coarse) {
+  .tap {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* height only, for buttons whose width comes from a grid */
+  .tap-h {
+    min-height: 44px;
+  }
+  /* a 4px track is a hard target for a finger: the input grows to 44px and
+     only its middle 4px are painted, so the track looks the same */
+  input[type="range"] {
+    box-sizing: border-box;
+    height: 44px;
+    padding: 20px 0;
+    background-clip: content-box !important;
+  }
+  /* a control that has to stay small on screen (the pan knob) gets an
+     invisible 44px landing area around it instead */
+  .hit {
+    position: relative;
+  }
+  .hit::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* on a phone the transport sticks to the bottom of the screen over the
+   scrolling page, so it needs a solid backing rather than a glass one */
+@media (max-width: 767px) {
+  .transport {
+    background: rgba(17, 16, 24, 0.94);
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
   }
 }

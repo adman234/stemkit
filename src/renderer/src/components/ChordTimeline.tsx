@@ -230,11 +230,15 @@ export function ChordTimeline({
   return (
     <div
       ref={rootRef}
-      className={stage ? 'rounded-xl bg-white/[0.03] px-2 py-2 flex items-center gap-2' : 'glass rounded-2xl px-4 py-3 mt-4'}
+      className={
+        stage
+          ? 'stage-chords rounded-xl bg-white/[0.03] px-2 py-1.5 flex items-center gap-2'
+          : 'glass rounded-2xl px-3 md:px-4 py-3 mt-3 md:mt-4 min-w-0'
+      }
     >
       {stage && (
-        <div className="w-24 shrink-0 text-center leading-tight">
-          <div className="h-7 text-[22px] font-bold text-white tabular-nums truncate">
+        <div className="w-20 tall:w-24 shrink-0 text-center leading-tight">
+          <div className="h-6 tall:h-7 text-[19px] tall:text-[22px] font-bold text-white tabular-nums truncate">
             {current && shown(current) !== 'N' ? chordText(shown(current)) : ''}
           </div>
           <div className="h-4 text-[11px] text-white/40 truncate">
@@ -243,13 +247,17 @@ export function ChordTimeline({
         </div>
       )}
       {!stage && (
-      <div className="flex items-baseline justify-between gap-4 mb-2 flex-wrap">
+      <div className="flex items-center justify-between gap-x-4 gap-y-1 mb-2 flex-wrap">
         <div className="flex items-baseline gap-2.5 min-w-0">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-white/30">Key</span>
           <span className="text-[14px] font-semibold">{songKey ?? key.name}</span>
           {songKey ? (
             relativeKey(songKey) && (
-              <span className="text-[11px] text-white/35 truncate">or its relative, {relativeKey(songKey)}</span>
+              <span className="text-[11px] text-white/35 truncate">
+                <span className="hidden sm:inline">or its relative, </span>
+                <span className="sm:hidden">/ </span>
+                {relativeKey(songKey)}
+              </span>
             )
           ) : (
             <span className="text-[11px] text-white/35 truncate" title={`Alternative reading: ${key.alternative}`}>
@@ -257,10 +265,10 @@ export function ChordTimeline({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2 md:gap-3 shrink-0 text-[11px] text-white/35 font-mono flex-wrap">
-          {chords.tempo ? <span>{Math.round(chords.tempo)} BPM</span> : null}
-          <span>{segments.filter((s) => shown(s) !== 'N').length} chords</span>
-          <span className="w-16 text-center text-[13px] font-sans font-semibold text-white tabular-nums">
+        <div className="flex items-center gap-2 md:gap-3 ml-auto shrink-0 text-[11px] text-white/35 font-mono">
+          {chords.tempo ? <span className="hidden sm:inline">{Math.round(chords.tempo)} BPM</span> : null}
+          <span className="hidden sm:inline">{segments.filter((s) => shown(s) !== 'N').length} chords</span>
+          <span className="w-14 md:w-16 text-center text-[15px] md:text-[13px] font-sans font-semibold text-white tabular-nums">
             {current && shown(current) !== 'N' ? chordText(shown(current)) : ''}
           </span>
           <span className="flex items-center gap-1 ml-1">
@@ -268,18 +276,18 @@ export function ChordTimeline({
               onClick={() => stepZoom(-1)}
               disabled={zoom === ZOOM_STEPS[0]}
               title="Zoom out"
-              className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
+              className="tap no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
             >
               −
             </button>
-            <span className="w-14 text-center tabular-nums" title="How much of the song is on screen">
+            <span className="hidden sm:inline w-14 text-center tabular-nums" title="How much of the song is on screen">
               {following ? fmtTime(windowSeconds) : 'whole song'}
             </span>
             <button
               onClick={() => stepZoom(1)}
               disabled={zoom === ZOOM_STEPS[ZOOM_STEPS.length - 1]}
               title="Zoom in (or scroll on the timeline)"
-              className="no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
+              className="tap no-drag w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
             >
               +
             </button>
@@ -291,7 +299,7 @@ export function ChordTimeline({
               }}
               disabled={!following}
               title="Fit the whole song"
-              className="no-drag flex items-center justify-center w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
+              className="tap no-drag flex items-center justify-center w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 transition-colors"
             >
               <ZoomResetIcon className="w-3.5 h-3.5" />
             </button>
@@ -311,7 +319,7 @@ export function ChordTimeline({
            instead of scrubbing */
         style={{ touchAction: 'none' }}
         className={`relative rounded-lg overflow-hidden bg-white/[0.03] cursor-grab active:cursor-grabbing ${
-          stage ? 'h-14 flex-1 min-w-0' : 'h-11'
+          stage ? 'h-11 tall:h-14 flex-1 min-w-0' : 'h-12 md:h-11'
         }`}
       >
         <div
@@ -372,8 +380,8 @@ export function ChordTimeline({
       </div>
 
       {editingSegment && (
-        <div className="mt-2.5 rounded-xl bg-black/30 border border-white/[0.07] px-3 py-2.5 rise-in">
-          <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="mt-2.5 rounded-xl bg-black/30 border border-white/[0.07] px-2 sm:px-3 py-2.5 rise-in">
+          <div className="flex items-center justify-between gap-x-3 gap-y-1 mb-2 flex-wrap">
             <span className="text-[12px] text-white/70">
               Chord at <span className="font-mono">{fmtTime(editingSegment.start)}</span>
               {editingSegment.user && (
@@ -384,26 +392,26 @@ export function ChordTimeline({
               {editingSegment.user && (
                 <button
                   onClick={() => setChord(null)}
-                  className="no-drag text-[11px] text-violet-300 hover:text-violet-200 transition-colors"
+                  className="tap no-drag px-1 text-[11px] text-violet-300 hover:text-violet-200 transition-colors"
                 >
                   Reset to detected
                 </button>
               )}
               <button
                 onClick={() => setChord('N')}
-                className="no-drag text-[11px] text-white/45 hover:text-white transition-colors"
+                className="tap no-drag px-1 text-[11px] text-white/45 hover:text-white transition-colors"
               >
                 No chord
               </button>
               <button
                 onClick={() => setEditing(null)}
-                className="no-drag text-[11px] text-white/45 hover:text-white transition-colors"
+                className="tap no-drag px-1 text-[11px] text-white/45 hover:text-white transition-colors"
               >
                 Done
               </button>
             </span>
           </div>
-          <div className="flex flex-wrap gap-1 mb-1.5">
+          <div className="grid grid-cols-6 sm:flex sm:flex-wrap gap-1 mb-1.5">
             {ROOTS.map((root) => {
               const quality = shown(editingSegment).split(':')[1] ?? 'maj'
               const on = shown(editingSegment).split(':')[0] === root
@@ -411,7 +419,7 @@ export function ChordTimeline({
                 <button
                   key={root}
                   onClick={() => setChord(quality === 'maj' ? root : `${root}:${quality}`)}
-                  className={`no-drag w-9 h-7 rounded-md text-[11px] font-semibold transition-colors ${
+                  className={`tap-h no-drag sm:w-9 h-11 sm:h-7 rounded-md text-[12px] sm:text-[11px] font-semibold transition-colors ${
                     on ? 'bg-white text-black' : 'bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                 >
@@ -420,7 +428,7 @@ export function ChordTimeline({
               )
             })}
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-1">
             {QUALITIES.map((q) => {
               const root = shown(editingSegment).split(':')[0]
               const on = (shown(editingSegment).split(':')[1] ?? 'maj') === q.id
@@ -430,7 +438,7 @@ export function ChordTimeline({
                   key={q.id}
                   disabled={!valid}
                   onClick={() => setChord(q.id === 'maj' ? root : `${root}:${q.id}`)}
-                  className={`no-drag px-2.5 h-7 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-30 ${
+                  className={`tap-h no-drag px-2.5 h-11 sm:h-7 rounded-md text-[12px] sm:text-[11px] font-semibold transition-colors disabled:opacity-30 ${
                     on ? 'bg-white text-black' : 'bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                 >
