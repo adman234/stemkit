@@ -18,6 +18,14 @@
         "!torch",
         "!torchaudio"
       ]
+    },
+    {
+      "description": "transformers 5 removed transformers.utils.model_parallel_utils, which the YourMT3 model code (fetched from its HF Space) imports, so note transcription fails to load. Stay on 4.x until that code is patched. Not automerged: CI only builds the image and never runs the YourMT3 or Whisper models",
+      "matchPackageNames": [
+        "transformers"
+      ],
+      "allowedVersions": "<5",
+      "automerge": false
     }
   ]
 }
