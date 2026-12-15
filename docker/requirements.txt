@@ -9,7 +9,7 @@ rotary-embedding-torch==0.9.1
 # imported by the vendored roformer attention module
 packaging==26.3
 # model configs for msst.py (demucs pulls it in too)
-pyyaml==6.0.3
+pyyaml==6.0.5
 # CQT and beat tracking for chords.py
 librosa==0.11.0
 # runs the Basic Pitch note model for notes.py (CPU; the model is tiny)
