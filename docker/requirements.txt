@@ -1,7 +1,7 @@
 # Python engine for the web/Docker build. torch and torchaudio are installed
 # first from the PyTorch CUDA index (see Dockerfile), so pip keeps them.
 # Exact versions (except yt-dlp, below) so a rebuild installs the same set; Renovate proposes updates.
-demucs==4.0.1
+demucs==4.1.0
 numpy==1.26.4
 beartype==0.22.9
 einops==0.8.2
