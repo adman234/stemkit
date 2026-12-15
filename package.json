@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "ogg-opus-decoder": "1.7.3"
+    "ogg-opus-decoder": "1.7.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.6",
