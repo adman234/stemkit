@@ -26,6 +26,20 @@
       ],
       "allowedVersions": "<5",
       "automerge": false
+    },
+    {
+      "description": "The images install torch from PyTorch's own wheel indexes, not PyPI, so look versions up in the cu128 index. Otherwise Renovate (security PRs too) proposes versions that index does not have and the image build fails. Change the URL together with the cu128 index in the Dockerfile, and check the ROCm index has the same torch and torchaudio version. extractVersion drops the +cu128 suffix",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchPackageNames": [
+        "torch",
+        "torchaudio"
+      ],
+      "registryUrls": [
+        "https://download.pytorch.org/whl/cu128/"
+      ],
+      "extractVersion": "^(?<version>\\d+(?:\\.\\d+)+)"
     }
   ]
 }
