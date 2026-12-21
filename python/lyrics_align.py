@@ -27,6 +27,7 @@ other scripts.
 """
 
 import argparse
+import copy
 import difflib
 import json
 import os
@@ -594,6 +595,13 @@ class Whisper:
         self.dtype = dtype
         self.processor = WhisperProcessor.from_pretrained(path)
         self.model = self._load(path, WhisperForConditionalGeneration).to(device, self.dtype).eval()
+        # word times come from the decoder's attention, which only the eager code
+        # returns; the encoder keeps the faster kind
+        eager = copy.deepcopy(self.model.config)
+        eager._attn_implementation = "eager"
+        for module in self.model.get_decoder().modules():
+            if hasattr(module, "config"):
+                module.config = eager
         self.tok = self.processor.tokenizer
         self.lang_ids = {v: k.strip("<|>") for k, v in self.model.generation_config.lang_to_id.items()}
 

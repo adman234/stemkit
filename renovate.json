@@ -20,11 +20,10 @@
       ]
     },
     {
-      "description": "transformers 5 removed transformers.utils.model_parallel_utils, which the YourMT3 model code (fetched from its HF Space) imports, so note transcription fails to load. Stay on 4.x until that code is patched. Not automerged: CI only builds the image and never runs the YourMT3 or Whisper models",
+      "description": "Not automerged: CI only builds the image and never runs the YourMT3, wav2vec2 or Whisper models. python/ymt3_compat.py keeps the YourMT3 code working on new versions. Before merging, run note transcription, lyrics alignment and Whisper with the new version and compare the results",
       "matchPackageNames": [
         "transformers"
       ],
-      "allowedVersions": "<5",
       "automerge": false
     },
     {
