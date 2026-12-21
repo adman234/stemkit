@@ -143,6 +143,10 @@ def load_model(models_dir, device):
 
     stub.__getattr__ = stand_in
     sys.modules.setdefault("wandb", stub)
+    # the parts of transformers 4.45 this code was written for
+    import ymt3_compat
+
+    ymt3_compat.install()
 
     from model.init_train import update_config
     from model.ymt3 import YourMT3

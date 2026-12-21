@@ -16,8 +16,9 @@ librosa==0.11.0
 onnxruntime==1.32.0
 # YourMT3+ note model for notes_ymt3.py: its code (fetched at runtime from the
 # authors' HF Space) is built on pytorch-lightning and transformers, and reads
-# MIDI through mido. transformers is pinned to the version the model needs
-transformers==4.45.1
+# MIDI through mido. It was written for transformers 4.45; ymt3_compat.py
+# supplies what newer versions no longer have
+transformers==5.27.1
 pytorch-lightning==2.6.6
 mir_eval==0.8.2
 mido==1.3.3
