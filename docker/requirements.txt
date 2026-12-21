@@ -13,7 +13,7 @@ pyyaml==6.0.5
 # CQT and beat tracking for chords.py
 librosa==0.11.0
 # runs the Basic Pitch note model for notes.py (CPU; the model is tiny)
-onnxruntime==1.31.1
+onnxruntime==1.32.0
 # YourMT3+ note model for notes_ymt3.py: its code (fetched at runtime from the
 # authors' HF Space) is built on pytorch-lightning and transformers, and reads
 # MIDI through mido. transformers is pinned to the version the model needs
