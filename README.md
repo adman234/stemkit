@@ -78,7 +78,7 @@ Container and pick `stemkit` from the template list. GPU splits need the Nvidia 
 plugin.
 
 ```bash
-wget -O /boot/config/plugins/dockerMan/templates-user/my-stemkit.xml https://raw.githubusercontent.com/adman234/stemkit/main/unraid/stemkit.xml
+wget -O /boot/config/plugins/dockerMan/templates-user/my-stemkit.xml https://raw.githubusercontent.com/adman234/stemkit-docker/main/unraid/stemkit.xml
 ```
 
 ### AMD GPUs (experimental)
