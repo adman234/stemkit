@@ -39,6 +39,13 @@
         "https://download.pytorch.org/whl/cu128/"
       ],
       "extractVersion": "^(?<version>\\d+(?:\\.\\d+)+)"
+    },
+    {
+      "description": "Python stays on 3.11, in the image and in the unit tests alike: the pinned torch has no build for the newest Python. Raise this by hand together with torch",
+      "matchPackageNames": [
+        "python"
+      ],
+      "allowedVersions": "<3.12"
     }
   ]
 }
