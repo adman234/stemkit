@@ -8,7 +8,7 @@
 
 const BASE = 'https://lrclib.net/api'
 // LRCLIB asks clients to identify themselves and link back
-const UA = 'StemKit (https://github.com/adman234/stemkit)'
+const UA = 'StemKit (https://github.com/adman234/stemkit-docker)'
 // how many candidates are kept for the player's "wrong song?" list
 const KEEP = 12
 // below this a candidate is a different song that happens to share words
