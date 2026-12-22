@@ -16,7 +16,7 @@ COPY src ./src
 RUN npm run web:build
 
 # ---- runtime ----
-FROM python:3.11-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 # GPU=cuda (the default): torch 2.11 with CUDA 12.8 runs on RTX 50 series
 # (Blackwell) cards and older ones alike, and needs NVIDIA driver 570 or newer
